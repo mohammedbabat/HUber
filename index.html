@@ -137,6 +137,25 @@
   .pick img{max-width:100%;max-height:220px;border-radius:10px}
   .pick input{display:none}
   .big{display:block;max-width:100%;max-height:45vh;margin:0 auto 10px;border-radius:12px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+  .seg button{border:0;border-radius:0;min-height:36px;padding:6px 14px;font-size:14px}
+  .stats.st4{grid-template-columns:repeat(2,1fr);margin:6px 0}
+  .stat b{font-size:20px}
+  .vb{display:flex;align-items:stretch;gap:2px;height:170px;border-bottom:1px solid var(--line)}
+  .vbc{flex:1;min-width:0;display:flex;flex-direction:column;border:0;background:none;padding:0 1px;border-radius:0;cursor:pointer;min-height:0}
+  .vbt{flex:1;display:flex;align-items:flex-end;width:100%;border-radius:6px}
+  .vbf{display:block;width:100%;max-width:44px;margin:0 auto;background:var(--acc);border-radius:4px 4px 0 0;opacity:.75}
+  .vbc.sel .vbf,.vbc:hover .vbf{opacity:1}
+  .vbc.sel .vbt{background:color-mix(in srgb, var(--acc) 7%, transparent)}
+  .vbl{font-size:12px;color:var(--muted);text-align:center;padding-top:4px;height:20px}
+  .vbaxis{display:flex;justify-content:space-between;font-size:11px;margin-top:6px}
+  .hb{display:grid;gap:6px}
+  .hbr{display:grid;grid-template-columns:88px 1fr auto;gap:8px;align-items:center;font-size:14px}
+  .hbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hbt{height:14px}
+  .hbf{display:block;height:100%;background:var(--acc);border-radius:0 4px 4px 0}
+  .hbv{font-variant-numeric:tabular-nums;font-size:13px;min-width:62px;text-align:right}
+  @media (min-width:760px){ .stats.st4{grid-template-columns:repeat(4,1fr)} }
   .ocr{font-size:13px;margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--line);color:var(--muted)}
   .ocr.ok{background:var(--grnbg);color:var(--grn)}
   input.auto{border-color:var(--grn);background:color-mix(in srgb, var(--grn) 8%, var(--bg))}
@@ -409,7 +428,7 @@ function dues(car){
 const worst = car => { const r={gry:0,grn:1,org:2,red:3}; return dues(car).reduce((a,b)=> r[b.level]>r[a]?b.level:a,'grn') };
 
 /* ============================ Zustand ============================ */
-const S = { me:null, cars:[], profiles:[], tab:null, day: today(), weekStart: startOfWeek(new Date()), carFilter:'', mode: localStorage.getItem('huber_mode') || 'admin', fuel:{ driver:'', car:'', month: today().slice(0,7) } };
+const S = { me:null, cars:[], profiles:[], tab:null, day: today(), weekStart: startOfWeek(new Date()), carFilter:'', mode: localStorage.getItem('huber_mode') || 'admin', fuel:{ driver:'', car:'', month: today().slice(0,7), view:'list', range:'6' } };
 const isAdmin = () => S.me?.role === 'admin';            // Rolle in der Datenbank
 const adminView = () => isAdmin() && S.mode === 'admin';  // gerade im Admin-Bereich?
 const carById = id => S.cars.find(c => c.id === id);
@@ -744,8 +763,12 @@ async function viewMine(){
 }
 
 /* ============================ Tankbelege (beide) ============================ */
+const fuelSwitch = () => `<div class="seg" style="margin:4px 0 2px"><button data-fv="list" class="${S.fuel.view!=='stats'?'on':''}">📋 Liste</button><button data-fv="stats" class="${S.fuel.view==='stats'?'on':''}">📊 Statistik</button></div>`;
+const bindFuelSwitch = () => $('#app').querySelectorAll('[data-fv]').forEach(b => b.onclick = () => { S.fuel.view = b.dataset.fv; render() });
+
 async function viewFuel(){
   const admin = adminView(); const F = S.fuel;
+  if (admin && F.view === 'stats') return viewFuelStats();
   let filter = {};
   if (admin){
     filter = { driver_id: F.driver || undefined, car_id: F.car ? +F.car : undefined };
@@ -757,6 +780,7 @@ async function viewFuel(){
   const drivers = S.profiles;
   $('#app').innerHTML = `
     <div class="row" style="margin-top:6px"><h2 class="grow" style="margin:6px 0">${admin ? 'Tankbelege aller Fahrer' : 'Meine Tankbelege'}</h2><button class="pri" id="addR">+ Tankbeleg</button></div>
+    ${admin ? fuelSwitch() : ''}
     ${admin ? `<div class="filters">
       <div><label>Fahrer</label><select id="fD"><option value="">Alle Fahrer</option>${drivers.map(p=>`<option value="${p.id}" ${F.driver===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
       <div><label>Auto</label><select id="fC"><option value="">Alle Autos</option>${S.cars.map(c=>`<option value="${c.id}" ${F.car==String(c.id)?'selected':''}>${esc(c.plate)}</option>`).join('')}</select></div>
@@ -774,12 +798,84 @@ async function viewFuel(){
         <span class="amt">${eur(r.amount)}</span>
       </div>` }).join('') || '<div class="card muted">Noch keine Tankbelege.</div>'}</div>`;
   $('#addR').onclick = () => receiptDialog();
+  if (admin) bindFuelSwitch();
   if (admin){
     $('#fD').onchange = e => { F.driver = e.target.value; viewFuel() };
     $('#fC').onchange = e => { F.car = e.target.value; viewFuel() };
     $('#fM').onchange = e => { F.month = e.target.value; viewFuel() };
   }
   $('#app').querySelectorAll('[data-r]').forEach(el => el.onclick = () => receiptDetail(list.find(r => r.id === +el.dataset.r), urls));
+}
+
+/* ============================ Admin: Tank-Statistik ============================ */
+async function viewFuelStats(){
+  const F = S.fuel; const now = new Date();
+  const months = F.range === 'year' ? now.getMonth() + 1 : +F.range;
+  const start = new Date(now.getFullYear(), now.getMonth() - months + 1, 1);
+  const all = await API.receipts({ car_id: F.car ? +F.car : undefined, from: iso(start) });   // alle Fahrer (für Verbrauch)
+  const list = all.filter(r => !F.driver || r.driver_id === F.driver);
+  const sum = list.reduce((a,r) => a + (+r.amount||0), 0), lit = list.reduce((a,r) => a + (+r.liters||0), 0);
+  const MON = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  const mkeys = [...Array(months)].map((_,i) => { const d = new Date(start.getFullYear(), start.getMonth()+i, 1); return { k: iso(d).slice(0,7), l: MON[d.getMonth()], full: `${MON[d.getMonth()]} ${d.getFullYear()}` } });
+  const per = (keyFn) => { const m = new Map(); for (const r of list){ const k = keyFn(r); const o = m.get(k) || {eur:0, l:0, n:0}; o.eur += +r.amount||0; o.l += +r.liters||0; o.n++; m.set(k,o) } return m };
+  const byMonth = per(r => r.date.slice(0,7)), byCar = per(r => r.car_id), byDrv = per(r => r.driver_id);
+  // Verbrauch l/100 km je Auto: aufeinanderfolgende Belege nach km-Stand (Volltank-Methode)
+  const cons = [];
+  for (const c of S.cars){
+    const rs = all.filter(r => r.car_id === c.id).sort((a,b) => a.km - b.km);
+    let L = 0, K = 0;
+    for (let i = 1; i < rs.length; i++){ const d = rs[i].km - rs[i-1].km; if (d > 0 && d < 3000){ L += +rs[i].liters||0; K += d } }
+    const v = K ? L / K * 100 : null;
+    if (v && v > 2 && v < 25) cons.push({ c, v, K });
+  }
+  cons.sort((a,b) => b.v - a.v);
+  const ppl = lit ? sum / lit : null;
+  const hbars = (rows, fmt) => { const max = Math.max(...rows.map(r => r.v), 0) || 1;
+    return rows.length ? `<div class="hb">${rows.map(r => `<div class="hbr" title="${esc(r.tip||'')}"><span class="hbl">${r.label}</span><span class="hbt"><span class="hbf" style="width:${Math.max(1.5, r.v/max*100)}%"></span></span><span class="hbv">${fmt(r.v)}</span></div>`).join('')}</div>` : '<p class="muted">Noch keine Daten.</p>' };
+  const eur0 = v => Number(v).toLocaleString('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+  const mmax = Math.max(...mkeys.map(m => byMonth.get(m.k)?.eur || 0), 0) || 1;
+  const lastWith = [...mkeys].reverse().find(m => byMonth.get(m.k)) || mkeys[mkeys.length-1];
+  const mInfo = m => { const o = byMonth.get(m.k); return `<b>${m.full}:</b> ${o ? `${eur(o.eur)} · ${o.l.toLocaleString('de-DE',{maximumFractionDigits:1})} l · ${o.n} ${o.n===1?'Beleg':'Belege'}` : 'keine Belege'}` };
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:6px"><h2 class="grow" style="margin:6px 0">Tank-Statistik</h2><button class="pri" id="addR">+ Tankbeleg</button></div>
+    ${fuelSwitch()}
+    <div class="filters">
+      <div><label>Fahrer</label><select id="fD"><option value="">Alle Fahrer</option>${S.profiles.map(p=>`<option value="${p.id}" ${F.driver===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+      <div><label>Auto</label><select id="fC"><option value="">Alle Autos</option>${S.cars.map(c=>`<option value="${c.id}" ${F.car==String(c.id)?'selected':''}>${esc(c.plate)}</option>`).join('')}</select></div>
+      <div><label>Zeitraum</label><select id="fR">${[['3','Letzte 3 Monate'],['6','Letzte 6 Monate'],['12','Letzte 12 Monate'],['year','Dieses Jahr']].map(([v,l])=>`<option value="${v}" ${F.range===v?'selected':''}>${l}</option>`).join('')}</select></div>
+    </div>
+    <div class="stats st4">
+      <div class="stat"><b>${eur0(sum)}</b><span class="muted">Kosten</span></div>
+      <div class="stat"><b>${lit.toLocaleString('de-DE',{maximumFractionDigits:0})} l</b><span class="muted">Liter</span></div>
+      <div class="stat"><b>${ppl ? ppl.toLocaleString('de-DE',{minimumFractionDigits:3,maximumFractionDigits:3}) + ' €' : '–'}</b><span class="muted">Ø pro Liter</span></div>
+      <div class="stat"><b>${list.length}</b><span class="muted">Belege</span></div>
+    </div>
+    <div class="cols"><div>
+      <div class="card"><h2 style="margin:0 0 4px">Kosten pro Monat</h2>
+        <p class="muted" id="mInfo" style="margin:0 0 8px;min-height:1.4em">${mInfo(lastWith)}</p>
+        <div class="vb">${mkeys.map(m => { const v = byMonth.get(m.k)?.eur || 0; return `<button type="button" class="vbc ${m===lastWith?'sel':''}" data-mk="${m.k}" aria-label="${esc(m.full)}"><span class="vbt"><span class="vbf" style="height:${v ? Math.max(2, v/mmax*100) : 0}%"></span></span><span class="vbl">${m.l}</span></button>` }).join('')}</div>
+        <p class="muted" style="font-size:12px;margin:6px 0 0">Balken antippen für die Zahlen.</p>
+      </div>
+      <div class="card"><h2 style="margin:0 0 8px">Kosten pro Auto</h2>
+        ${hbars([...byCar].map(([id,o]) => ({ label: `<span class="plate">${esc(carById(id)?.plate||'?')}</span>`, v: o.eur, tip: `${o.l.toFixed(1)} l · ${o.n} Belege` })).sort((a,b)=>b.v-a.v), eur0)}
+      </div>
+    </div><div>
+      <div class="card"><h2 style="margin:0 0 8px">Kosten pro Fahrer</h2>
+        ${hbars([...byDrv].map(([id,o]) => ({ label: esc(nameOf(id)), v: o.eur, tip: `${o.l.toFixed(1)} l · ${o.n} Belege` })).sort((a,b)=>b.v-a.v), eur0)}
+      </div>
+      <div class="card"><h2 style="margin:0 0 2px">Verbrauch pro Auto</h2>
+        <p class="muted" style="margin:0 0 8px">Liter pro 100 km, aus den km-Ständen der Belege. Braucht mindestens 2 Belege pro Auto.</p>
+        ${hbars(cons.map(x => ({ label: `<span class="plate">${esc(x.c.plate)}</span>`, v: x.v, tip: `${x.K.toLocaleString('de-DE')} km ausgewertet` })), v => v.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1}) + ' l')}
+      </div>
+    </div></div>`;
+  bindFuelSwitch();
+  $('#addR').onclick = () => receiptDialog();
+  $('#fD').onchange = e => { F.driver = e.target.value; viewFuelStats() };
+  $('#fC').onchange = e => { F.car = e.target.value; viewFuelStats() };
+  $('#fR').onchange = e => { F.range = e.target.value; viewFuelStats() };
+  const bars = $('#app').querySelectorAll('[data-mk]');
+  const pick = b => { bars.forEach(x => x.classList.toggle('sel', x === b)); $('#mInfo').innerHTML = mInfo(mkeys.find(m => m.k === b.dataset.mk)) };
+  bars.forEach(b => { b.onclick = () => pick(b); b.onmouseenter = () => pick(b) });
 }
 
 async function receiptDetail(r, urls){
