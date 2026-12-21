@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flotte & Schichtplan</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --card:#fff; --ink:#16181d; --muted:#6b7280; --line:#e5e7eb;
+    --pri:#111827; --acc:#2563eb; --red:#dc2626; --redbg:#fee2e2; --org:#b45309; --orgbg:#fef3c7;
+    --grn:#15803d; --grnbg:#dcfce7; --r:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0f1115; --card:#181b21; --ink:#eceef2; --muted:#9aa1ad; --line:#2a2f38; --pri:#eceef2;
+      --redbg:#3b1416; --orgbg:#3a2a0c; --grnbg:#0f2e1a; --red:#f87171; --org:#fbbf24; --grn:#4ade80; --acc:#60a5fa; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;gap:10px}
+  header h1{font-size:17px;margin:0;flex:1}
+  .who{font-size:13px;color:var(--muted)}
+  nav{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;background:var(--bg);position:sticky;top:49px;z-index:4}
+  nav button{flex:none}
+  main{padding:4px 14px 90px;max-width:900px;margin:0 auto}
+  button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 12px;cursor:pointer}
+  button.on,button.pri{background:var(--pri);color:var(--card);border-color:var(--pri)}
+  button.danger{color:var(--red);border-color:var(--red)}
+  button.small{padding:4px 9px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:10px 0}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .grow{flex:1}
+  .muted{color:var(--muted);font-size:13px}
+  h2{font-size:16px;margin:16px 0 6px}
+  .pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;margin:2px 4px 2px 0;white-space:nowrap}
+  .red{background:var(--redbg);color:var(--red)} .org{background:var(--orgbg);color:var(--org)} .grn{background:var(--grnbg);color:var(--grn)} .gry{background:var(--line);color:var(--muted)}
+  .plate{font-weight:700;letter-spacing:.5px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;text-align:center}
+  .stat b{display:block;font-size:22px}
+  .days{display:flex;gap:6px;overflow-x:auto;padding:4px 0}
+  .days button{flex:none;min-width:58px;text-align:center;padding:6px 8px}
+  .days button small{display:block;font-size:11px;opacity:.75}
+  .days button.today{border-color:var(--acc)}
+  .chip{display:inline-flex;align-items:center;gap:6px;border-radius:9px;padding:4px 9px;margin:3px 4px 3px 0;font-size:13px;background:var(--line);border:0;cursor:pointer}
+  .chip.mine{background:var(--acc);color:#fff}
+  .slot{border-top:1px solid var(--line);padding:8px 0;display:flex;gap:10px;align-items:flex-start}
+  .slot:first-child{border-top:0}
+  .slot .lbl{width:92px;flex:none}
+  dialog{border:0;border-radius:16px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink)}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  dialog form{padding:16px}
+  dialog h3{margin:0 0 10px}
+  label{display:block;font-size:13px;color:var(--muted);margin:8px 0 3px}
+  input,select,textarea{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+  .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+  .err{color:var(--red);font-size:13px;margin-top:8px;min-height:1em}
+  .center{max-width:380px;margin:40px auto}
+  .banner{background:var(--orgbg);color:var(--org);padding:8px 14px;font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+  input[type=search]{margin:6px 0}
+</style>
+</head>
+<body>
+<!-- ============ EINSTELLUNG ============
+  Trage hier deine Supabase-Daten ein (Supabase > Project Settings > API).
+  Leer lassen = Demo-Modus (Daten nur im Browser gespeichert).          -->
+<script>
+  window.FLOTTE_CONFIG = {
+    SUPABASE_URL: "",       // z.B. "https://abcd1234.supabase.co"
+    SUPABASE_ANON_KEY: ""   // der "anon public" Schlüssel
+  };
+</script>
+
+<div id="banner"></div>
+<header>
+  <h1>🚗 Flotte</h1>
+  <span class="who" id="who"></span>
+  <button class="small" id="logout" hidden>Abmelden</button>
+</header>
+<nav id="tabs"></nav>
+<main id="app"><p class="muted">Lädt …</p></main>
+<dialog id="dlg"></dialog>
+
+<script type="module">
+/* =====================================================================
+   Datenschicht: Supabase oder Demo (localStorage) – gleiche Funktionen
+   ===================================================================== */
+const CFG = window.FLOTTE_CONFIG;
+const DEMO = !CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY;
+let sb = null;
+
+const Demo = {
+  key: 'flotte_demo_v1',
+  load(){ try{ return JSON.parse(localStorage.getItem(this.key)) }catch{ return null } },
+  save(d){ localStorage.setItem(this.key, JSON.stringify(d)) },
+  seed(){
+    const t = new Date(); const d = n => iso(addDays(t, n));
+    const models = ['Toyota Corolla Hybrid','Toyota Camry Hybrid','Skoda Octavia','VW Passat','Kia Niro EV','Hyundai Ioniq','Mercedes E-Klasse','Toyota Prius+','Skoda Superb','Tesla Model 3','VW Touran','Ford Galaxy','Toyota RAV4 Hybrid','Kia EV6','Hyundai Kona EV','Skoda Enyaq','VW ID.4'];
+    const cars = models.map((m,i)=>({
+      id:i+1, plate:`B-FL ${101+i}`, model:m, year:2019+(i%5), vin:'', km:60000+i*7300,
+      tuev_due:d(-5+i*23), oil_due_date:d(10+i*17), oil_due_km:70000+i*7300+ (i%4===0?-500:4000),
+      tires_due:d(i%3?40+i*9:-2), tire_type:i%2?'Ganzjahr':'Winter', wash_last:d(-(i%10)), wash_interval_days:7,
+      insurance_due:d(90+i*11), notes:'', active:true }));
+    const profiles = [
+      {id:'u-admin', name:'Mohammed', role:'admin', phone:''},
+      {id:'u-1', name:'Ali', role:'fahrer', phone:''},
+      {id:'u-2', name:'Hassan', role:'fahrer', phone:''},
+      {id:'u-3', name:'Yusuf', role:'fahrer', phone:''},
+    ];
+    const mk = (id,car,drv,day,h,len)=>{ const s=new Date(t); s.setDate(s.getDate()+day); s.setHours(h,0,0,0); const e=new Date(s); e.setHours(e.getHours()+len); return {id,car_id:car,driver_id:drv,starts_at:s.toISOString(),ends_at:e.toISOString(),note:''} };
+    const shifts = [mk(1,1,'u-1',0,6,10), mk(2,1,'u-2',0,17,10), mk(3,2,'u-3',0,8,9), mk(4,3,'u-admin',1,6,10), mk(5,1,'u-1',1,6,10)];
+    return {cars, profiles, shifts, maintenance:[], seq:100, me:'u-admin'};
+  },
+  db(){ let d=this.load(); if(!d){ d=this.seed(); this.save(d) } return d },
+};
+
+const API = {
+  async init(){
+    if (DEMO) return;
+    const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+  },
+  async session(){
+    if (DEMO) return { user:{ id: Demo.db().me } };
+    const { data } = await sb.auth.getSession(); return data.session;
+  },
+  async signIn(email, password){
+    const { error } = await sb.auth.signInWithPassword({ email, password }); if (error) throw error;
+  },
+  async signUp(email, password, name){
+    const { data, error } = await sb.auth.signUp({ email, password, options:{ data:{ name } } }); if (error) throw error;
+    return data;
+  },
+  async signOut(){ if (DEMO){ return } await sb.auth.signOut() },
+  async list(table, order){
+    if (DEMO) return structuredClone(Demo.db()[table]);
+    let q = sb.from(table).select('*'); if (order) q = q.order(order);
+    const { data, error } = await q; if (error) throw error; return data;
+  },
+  async shiftsBetween(from, to){
+    if (DEMO) return Demo.db().shifts.filter(s => s.ends_at > from && s.starts_at < to);
+    const { data, error } = await sb.from('shifts').select('*').lt('starts_at', to).gt('ends_at', from).order('starts_at');
+    if (error) throw error; return data;
+  },
+  async insert(table, row){
+    if (DEMO){ const d=Demo.db(); if(table==='shifts') checkOverlapDemo(d,row); row = {...row, id: ++d.seq}; d[table].push(row); Demo.save(d); return row }
+    const { data, error } = await sb.from(table).insert(row).select().single(); if (error) throw error; return data;
+  },
+  async update(table, id, patch){
+    if (DEMO){ const d=Demo.db(); const r=d[table].find(x=>x.id===id); if(table==='shifts') checkOverlapDemo(d,{...r,...patch}); Object.assign(r,patch); Demo.save(d); return r }
+    const { data, error } = await sb.from(table).update(patch).eq('id', id).select().single(); if (error) throw error; return data;
+  },
+  async remove(table, id){
+    if (DEMO){ const d=Demo.db(); d[table]=d[table].filter(x=>x.id!==id); Demo.save(d); return }
+    const { error } = await sb.from(table).delete().eq('id', id); if (error) throw error;
+  },
+};
+function checkOverlapDemo(d, row){
+  const clash = d.shifts.find(s => s.id!==row.id && s.starts_at < row.ends_at && s.ends_at > row.starts_at && (s.car_id===row.car_id || s.driver_id===row.driver_id));
+  if (clash) throw new Error(clash.car_id===row.car_id ? 'car_no_overlap' : 'driver_no_overlap');
+}
+function niceError(e){
+  const m = String(e?.message || e);
+  if (m.includes('car_no_overlap')) return 'Dieses Auto ist in der Zeit schon vergeben.';
+  if (m.includes('driver_no_overlap')) return 'Dieser Fahrer hat in der Zeit schon eine Schicht.';
+  if (m.includes('Invalid login')) return 'E-Mail oder Passwort falsch.';
+  if (m.includes('row-level security')) return 'Keine Berechtigung für diese Aktion.';
+  if (m.includes('duplicate key') && m.includes('plate')) return 'Dieses Kennzeichen gibt es schon.';
+  return m;
+}
+
+/* ============================ Hilfen ============================ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+function iso(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}` }
+function addDays(d, n){ const x = new Date(d); x.setDate(x.getDate()+n); return x }
+function addMonths(dateStr, n){ const d = dateStr ? new Date(dateStr+'T12:00') : new Date(); d.setMonth(d.getMonth()+n); return iso(d) }
+const today = () => iso(new Date());
+const fmtD = s => s ? new Date(s+'T12:00').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}) : '–';
+const fmtT = s => new Date(s).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+const fmtDay = d => d.toLocaleDateString('de-DE',{weekday:'short', day:'2-digit', month:'2-digit'});
+const daysUntil = s => Math.round((new Date(s+'T12:00') - new Date(today()+'T12:00'))/864e5);
+const km = n => n==null || n==='' ? '–' : Number(n).toLocaleString('de-DE')+' km';
+const startOfWeek = d => { const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x };
+
+/* Fälligkeiten eines Autos: [{key,label,level,text}] level: red|org|grn|gry */
+function dues(car){
+  const out = [];
+  const byDate = (key, label, date, warn=30) => {
+    if (!date) return out.push({key,label,level:'gry',text:`${label}: fehlt`});
+    const n = daysUntil(date);
+    const level = n < 0 ? 'red' : n <= warn ? 'org' : 'grn';
+    const text = n < 0 ? `${label} seit ${-n} T. überfällig` : n === 0 ? `${label} heute` : `${label} in ${n} T. (${fmtD(date)})`;
+    out.push({key,label,level,text,n});
+  };
+  byDate('tuev','TÜV', car.tuev_due);
+  // Öl: Datum oder km, was zuerst kommt
+  let oil = null;
+  if (car.oil_due_date){ const n = daysUntil(car.oil_due_date); oil = {n, level: n<0?'red':n<=30?'org':'grn', text: n<0?`Öl seit ${-n} T. überfällig`:`Öl in ${n} T.`} }
+  if (car.oil_due_km && car.km){
+    const rest = car.oil_due_km - car.km;
+    const lvl = rest < 0 ? 'red' : rest <= 1500 ? 'org' : 'grn';
+    const rank = {grn:0, org:1, red:2};
+    if (!oil || rank[lvl] > rank[oil.level]) oil = {n: oil?.n, level:lvl, text: rest<0 ? `Öl ${(-rest).toLocaleString('de-DE')} km drüber` : `Öl in ${rest.toLocaleString('de-DE')} km`};
+  }
+  out.push(oil ? {key:'oel',label:'Öl',...oil} : {key:'oel',label:'Öl',level:'gry',text:'Öl: fehlt'});
+  byDate('reifen','Reifen', car.tires_due, 21);
+  if (car.wash_last){
+    const due = iso(addDays(new Date(car.wash_last+'T12:00'), car.wash_interval_days||7));
+    const n = daysUntil(due);
+    out.push({key:'waesche',label:'Wäsche',level: n<0?'red':n<=1?'org':'grn', text: n<0?`Wäsche seit ${-n} T. fällig`:n===0?'Wäsche heute':`Wäsche in ${n} T.`, n});
+  } else out.push({key:'waesche',label:'Wäsche',level:'gry',text:'Wäsche: fehlt'});
+  byDate('versicherung','Versicherung', car.insurance_due);
+  return out;
+}
+const worst = car => { const r={gry:0,grn:1,org:2,red:3}; return dues(car).reduce((a,b)=> r[b.level]>r[a]?b.level:a,'grn') };
+
+/* ============================ Zustand ============================ */
+const S = { me:null, cars:[], profiles:[], tab:null, day: today(), weekStart: startOfWeek(new Date()), carFilter:'' };
+const isAdmin = () => S.me?.role === 'admin';
+const carById = id => S.cars.find(c => c.id === id);
+const nameOf = id => S.profiles.find(p => p.id === id)?.name || '?';
+
+async function loadBase(){
+  [S.cars, S.profiles] = await Promise.all([API.list('cars','plate'), API.list('profiles','name')]);
+  S.cars.sort((a,b)=>a.plate.localeCompare(b.plate,'de',{numeric:true}));
+}
+
+/* ============================ Start ============================ */
+async function boot(){
+  if (DEMO) $('#banner').innerHTML = `<div class="banner">Demo-Modus: Daten nur in diesem Browser. Rolle wechseln: <button class="small" id="demoRole">Admin ⇄ Fahrer</button> <button class="small" id="demoReset">Demo zurücksetzen</button></div>`;
+  try { await API.init() } catch(e){ $('#app').innerHTML = `<div class="card">Supabase konnte nicht geladen werden: ${esc(niceError(e))}</div>`; return }
+  if (DEMO){
+    $('#demoRole').onclick = () => { const d=Demo.db(); d.me = d.me==='u-admin' ? 'u-1' : 'u-admin'; Demo.save(d); start() };
+    $('#demoReset').onclick = () => { localStorage.removeItem(Demo.key); start() };
+  } else {
+    sb.auth.onAuthStateChange((ev) => { if (ev==='SIGNED_IN' || ev==='SIGNED_OUT') start() });
+  }
+  start();
+}
+
+async function start(){
+  const ses = await API.session();
+  if (!ses) return renderLogin();
+  try{
+    await loadBase();
+    S.me = S.profiles.find(p => p.id === ses.user.id);
+    if (!S.me) { $('#app').innerHTML = `<div class="card">Profil nicht gefunden. Wurde das SQL-Skript ausgeführt?</div>`; return }
+  } catch(e){ $('#app').innerHTML = `<div class="card">Fehler: ${esc(niceError(e))}</div>`; return }
+  $('#who').textContent = `${S.me.name} · ${isAdmin() ? 'Admin' : 'Fahrer'}`;
+  $('#logout').hidden = DEMO;
+  $('#logout').onclick = () => API.signOut();
+  S.tab = isAdmin() ? 'overview' : 'mine';
+  renderTabs(); render();
+}
+
+function renderLogin(){
+  $('#tabs').innerHTML = ''; $('#who').textContent = ''; $('#logout').hidden = true;
+  let mode = 'in';
+  const draw = () => {
+    $('#app').innerHTML = `<div class="card center">
+      <h2>${mode==='in' ? 'Anmelden' : 'Neu registrieren'}</h2>
+      <form id="lf">
+        ${mode==='up' ? '<label>Name</label><input name="name" required>' : ''}
+        <label>E-Mail</label><input name="email" type="email" required autocomplete="email">
+        <label>Passwort</label><input name="pw" type="password" required minlength="6" autocomplete="${mode==='in'?'current-password':'new-password'}">
+        <div class="err" id="lerr"></div>
+        <div class="actions"><button type="button" id="sw">${mode==='in' ? 'Neu hier? Registrieren' : 'Schon Konto? Anmelden'}</button><button class="pri">${mode==='in' ? 'Anmelden' : 'Registrieren'}</button></div>
+      </form></div>`;
+    $('#sw').onclick = () => { mode = mode==='in' ? 'up' : 'in'; draw() };
+    $('#lf').onsubmit = async ev => {
+      ev.preventDefault(); const f = new FormData(ev.target);
+      try{
+        if (mode==='in') await API.signIn(f.get('email'), f.get('pw'));
+        else { const r = await API.signUp(f.get('email'), f.get('pw'), f.get('name')); if (!r.session) $('#lerr').textContent = 'Fertig! Bitte E-Mail bestätigen, dann anmelden.' }
+      } catch(e){ $('#lerr').textContent = niceError(e) }
+    };
+  };
+  draw();
+}
+
+function renderTabs(){
+  const tabs = isAdmin()
+    ? [['overview','Übersicht'],['cars','Autos'],['plan','Schichtplan'],['drivers','Fahrer']]
+    : [['mine','Meine Schichten'],['plan','Schichtplan']];
+  $('#tabs').innerHTML = tabs.map(([k,l]) => `<button data-t="${k}" class="${S.tab===k?'on':''}">${l}</button>`).join('');
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; renderTabs(); render() });
+}
+
+async function render(){
+  const v = { overview: viewOverview, cars: viewCars, plan: viewPlan, drivers: viewDrivers, mine: viewMine }[S.tab];
+  try { await v() } catch(e){ $('#app').innerHTML = `<div class="card">Fehler: ${esc(niceError(e))}</div>` }
+}
+
+/* ============================ Admin: Übersicht ============================ */
+async function viewOverview(){
+  const now = new Date(); const dayStart = new Date(today()+'T00:00'); const dayEnd = addDays(dayStart,1);
+  const shifts = await API.shiftsBetween(dayStart.toISOString(), dayEnd.toISOString());
+  const active = S.cars.filter(c => c.active);
+  const running = shifts.filter(s => new Date(s.starts_at) <= now && new Date(s.ends_at) > now);
+  const items = [];
+  for (const c of active) for (const d of dues(c)) if (d.level==='red' || d.level==='org') items.push({c,d});
+  items.sort((a,b) => (a.d.level==='red'?0:1) - (b.d.level==='red'?0:1) || (a.d.n??0)-(b.d.n??0));
+  const busyIds = new Set(running.map(s=>s.car_id));
+  $('#app').innerHTML = `
+    <div class="stats" style="margin-top:6px">
+      <div class="stat"><b>${active.length}</b><span class="muted">Autos aktiv</span></div>
+      <div class="stat"><b>${running.length}</b><span class="muted">gerade unterwegs</span></div>
+      <div class="stat"><b style="color:var(--red)">${items.filter(i=>i.d.level==='red').length}</b><span class="muted">überfällig</span></div>
+    </div>
+    <h2>Fällig / bald fällig</h2>
+    ${items.length ? items.map(({c,d}) => `
+      <div class="card row" style="margin:6px 0">
+        <span class="plate">${esc(c.plate)}</span><span class="pill ${d.level}">${esc(d.text)}</span>
+        <span class="grow"></span><button class="small" data-done="${c.id}|${d.key}">Erledigt</button>
+      </div>`).join('') : '<div class="card muted">Alles im grünen Bereich 👍</div>'}
+    <h2>Heute</h2>
+    <div class="card">${shifts.length ? shifts.sort((a,b)=>a.starts_at.localeCompare(b.starts_at)).map(s => `
+      <div class="row" style="padding:3px 0"><span class="plate">${esc(carById(s.car_id)?.plate)}</span>
+      <span>${esc(nameOf(s.driver_id))}</span><span class="muted">${fmtT(s.starts_at)}–${fmtT(s.ends_at)}</span>
+      ${busyIds.has(s.car_id) && running.includes(s) ? '<span class="pill grn">unterwegs</span>' : ''}</div>`).join('') : '<span class="muted">Keine Schichten heute.</span>'}
+    </div>
+    <h2>Heute frei</h2>
+    <div class="card">${active.filter(c => !shifts.some(s=>s.car_id===c.id)).map(c=>`<span class="pill gry">${esc(c.plate)}</span>`).join('') || '<span class="muted">Alle Autos sind heute eingeplant.</span>'}</div>`;
+  $('#app').querySelectorAll('[data-done]').forEach(b => b.onclick = () => { const [id,key] = b.dataset.done.split('|'); maintDialog(carById(+id), key) });
+}
+
+/* ============================ Admin: Autos ============================ */
+async function viewCars(){
+  const f = S.carFilter.toLowerCase();
+  const list = S.cars.filter(c => !f || (c.plate+' '+(c.model||'')).toLowerCase().includes(f));
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:6px"><input type="search" id="cf" placeholder="Suchen: Kennzeichen oder Modell" value="${esc(S.carFilter)}" class="grow"><button class="pri" id="addCar">+ Auto</button></div>
+    <p class="muted">${S.cars.length} Autos</p>
+    ${list.map(c => `
+      <div class="card" data-car="${c.id}" style="cursor:pointer">
+        <div class="row"><span class="plate">${esc(c.plate)}</span><span class="muted grow">${esc(c.model||'')} ${c.year?'· '+c.year:''}</span>
+        ${c.active ? '' : '<span class="pill gry">inaktiv</span>'}<span class="muted">${km(c.km)}</span></div>
+        <div style="margin-top:6px">${dues(c).map(d=>`<span class="pill ${d.level}">${esc(d.text)}</span>`).join('')}</div>
+      </div>`).join('')}`;
+  const cf = $('#cf'); cf.oninput = () => { S.carFilter = cf.value; viewCars().then(()=>{ const n=$('#cf'); n.focus(); n.setSelectionRange(n.value.length,n.value.length) }) };
+  $('#addCar').onclick = () => carDialog(null);
+  $('#app').querySelectorAll('[data-car]').forEach(el => el.onclick = () => carDetail(carById(+el.dataset.car)));
+}
+
+const MT = {tuev:'TÜV / HU', oel:'Ölwechsel', reifen:'Reifenwechsel', waesche:'Wäsche', inspektion:'Inspektion', reparatur:'Reparatur', sonstiges:'Sonstiges'};
+
+async function carDetail(c){
+  const hist = (await API.list('maintenance')).filter(m => m.car_id === c.id).sort((a,b)=>b.date.localeCompare(a.date));
+  const dlg = $('#dlg');
+  dlg.innerHTML = `<form method="dialog">
+    <h3><span class="plate">${esc(c.plate)}</span> <span class="muted">${esc(c.model||'')}</span></h3>
+    <div>${dues(c).map(d=>`<span class="pill ${d.level}">${esc(d.text)}</span>`).join('')}</div>
+    <table style="margin-top:10px">
+      <tr><td class="muted">Baujahr</td><td>${esc(c.year||'–')}</td><td class="muted">km-Stand</td><td>${km(c.km)}</td></tr>
+      <tr><td class="muted">TÜV</td><td>${fmtD(c.tuev_due)}</td><td class="muted">Öl</td><td>${fmtD(c.oil_due_date)}<br><span class="muted">${km(c.oil_due_km)}</span></td></tr>
+      <tr><td class="muted">Reifen</td><td>${fmtD(c.tires_due)}<br><span class="muted">${esc(c.tire_type||'')}</span></td><td class="muted">Wäsche</td><td>${fmtD(c.wash_last)}<br><span class="muted">alle ${c.wash_interval_days||7} T.</span></td></tr>
+      <tr><td class="muted">Versicherung</td><td>${fmtD(c.insurance_due)}</td><td class="muted">FIN</td><td style="word-break:break-all">${esc(c.vin||'–')}</td></tr>
+    </table>
+    ${c.notes ? `<p>${esc(c.notes)}</p>` : ''}
+    <h2>Eintragen</h2>
+    <div class="row">${['waesche','oel','tuev','reifen','inspektion','reparatur','sonstiges'].map(k=>`<button type="button" class="small" data-m="${k}">${MT[k]}</button>`).join('')}</div>
+    <h2>Verlauf</h2>
+    ${hist.length ? `<table>${hist.map(m=>`<tr><td>${fmtD(m.date)}</td><td>${MT[m.type]}</td><td>${m.km?km(m.km):''}</td><td>${m.cost!=null&&m.cost!==''?Number(m.cost).toLocaleString('de-DE',{style:'currency',currency:'EUR'}):''}</td><td class="muted">${esc(m.note||'')}</td></tr>`).join('')}</table>` : '<p class="muted">Noch nichts eingetragen.</p>'}
+    <div class="actions"><button type="button" id="edit">Bearbeiten</button><button class="pri">Schließen</button></div>
+  </form>`;
+  dlg.showModal();
+  dlg.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { dlg.close(); maintDialog(c, b.dataset.m) });
+  $('#edit').onclick = () => { dlg.close(); carDialog(c) };
+}
+
+function carDialog(c){
+  const v = c || { wash_interval_days:7, active:true, tire_type:'Ganzjahr' };
+  const dlg = $('#dlg');
+  const inp = (n, l, t='text', extra='') => `<div><label>${l}</label><input name="${n}" type="${t}" value="${esc(v[n] ?? '')}" ${extra}></div>`;
+  dlg.innerHTML = `<form id="cfm">
+    <h3>${c ? 'Auto bearbeiten' : 'Neues Auto'}</h3>
+    <div class="grid2">
+      ${inp('plate','Kennzeichen *','text','required')}${inp('model','Marke / Modell')}
+      ${inp('year','Baujahr','number')}${inp('km','km-Stand','number')}
+      ${inp('tuev_due','TÜV fällig','date')}${inp('insurance_due','Versicherung fällig','date')}
+      ${inp('oil_due_date','Ölwechsel fällig (Datum)','date')}${inp('oil_due_km','Ölwechsel fällig (km)','number')}
+      ${inp('tires_due','Reifenwechsel fällig','date')}
+      <div><label>Reifen</label><select name="tire_type">${['Sommer','Winter','Ganzjahr'].map(t=>`<option ${v.tire_type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+      ${inp('wash_last','Letzte Wäsche','date')}${inp('wash_interval_days','Wäsche alle … Tage','number','min="1"')}
+    </div>
+    ${inp('vin','Fahrgestellnummer (FIN)')}
+    <label>Notizen</label><textarea name="notes" rows="2">${esc(v.notes||'')}</textarea>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="active" style="width:auto" ${v.active?'checked':''}> Aktiv (wird im Schichtplan angezeigt)</label>
+    <div class="err" id="cerr"></div>
+    <div class="actions">${c ? '<button type="button" class="danger" id="del">Löschen</button>' : ''}<span class="grow"></span><button type="button" id="cancel">Abbrechen</button><button class="pri">Speichern</button></div>
+  </form>`;
+  dlg.showModal();
+  $('#cancel').onclick = () => dlg.close();
+  if (c) $('#del').onclick = async () => {
+    if (!confirm(`${c.plate} wirklich löschen? Alle Schichten und der Verlauf dieses Autos werden mitgelöscht.`)) return;
+    try { await API.remove('cars', c.id); dlg.close(); await loadBase(); render() } catch(e){ $('#cerr').textContent = niceError(e) }
+  };
+  $('#cfm').onsubmit = async ev => {
+    ev.preventDefault();
+    const f = new FormData(ev.target); const row = {};
+    for (const k of ['plate','model','vin','tire_type','notes']) row[k] = (f.get(k)||'').trim() || null;
+    for (const k of ['year','km','oil_due_km','wash_interval_days']) row[k] = f.get(k) === '' ? null : +f.get(k);
+    for (const k of ['tuev_due','insurance_due','oil_due_date','tires_due','wash_last']) row[k] = f.get(k) || null;
+    row.plate = row.plate.toUpperCase(); row.wash_interval_days ||= 7; row.active = !!f.get('active');
+    try { c ? await API.update('cars', c.id, row) : await API.insert('cars', row); dlg.close(); await loadBase(); render() }
+    catch(e){ $('#cerr').textContent = niceError(e) }
+  };
+}
+
+/* Wartung eintragen + nächste Fälligkeit setzen */
+function maintDialog(c, type){
+  const dlg = $('#dlg');
+  const nextDefault = { tuev: addMonths(today(),12), oel: addMonths(today(),12), reifen: addMonths(today(),6) }[type] || '';
+  const nextLabel = { tuev:'Nächster TÜV', oel:'Nächster Ölwechsel (Datum)', reifen:'Nächster Reifenwechsel' }[type];
+  dlg.innerHTML = `<form id="mf">
+    <h3>${MT[type]} · <span class="plate">${esc(c.plate)}</span></h3>
+    <div class="grid2">
+      <div><label>Datum</label><input type="date" name="date" value="${today()}" required></div>
+      <div><label>km-Stand</label><input type="number" name="km" value="${c.km??''}"></div>
+      <div><label>Kosten (€)</label><input type="number" step="0.01" name="cost"></div>
+      ${nextLabel ? `<div><label>${nextLabel}</label><input type="date" name="next" value="${nextDefault}"></div>` : ''}
+      ${type==='oel' ? `<div><label>Nächster Ölwechsel (km)</label><input type="number" name="nextkm" value="${c.km ? c.km+15000 : ''}"></div>` : ''}
+      ${type==='reifen' ? `<div><label>Jetzt drauf</label><select name="tire">${['Sommer','Winter','Ganzjahr'].map(t=>`<option ${c.tire_type===t?'selected':''}>${t}</option>`).join('')}</select></div>` : ''}
+    </div>
+    <label>Notiz</label><input name="note">
+    <div class="err" id="merr"></div>
+    <div class="actions"><button type="button" id="mc">Abbrechen</button><button class="pri">Speichern</button></div>
+  </form>`;
+  dlg.showModal();
+  $('#mc').onclick = () => dlg.close();
+  $('#mf').onsubmit = async ev => {
+    ev.preventDefault(); const f = new FormData(ev.target);
+    const kmv = f.get('km') === '' ? null : +f.get('km');
+    try{
+      await API.insert('maintenance', { car_id:c.id, type, date:f.get('date'), km:kmv, cost: f.get('cost')===''?null:+f.get('cost'), note:f.get('note')||null });
+      const p = {};
+      if (kmv && (!c.km || kmv > c.km)) p.km = kmv;
+      if (type==='tuev') p.tuev_due = f.get('next') || null;
+      if (type==='oel'){ p.oil_due_date = f.get('next') || null; p.oil_due_km = f.get('nextkm')===''?null:+f.get('nextkm') }
+      if (type==='reifen'){ p.tires_due = f.get('next') || null; p.tire_type = f.get('tire') }
+      if (type==='waesche') p.wash_last = f.get('date');
+      if (Object.keys(p).length) await API.update('cars', c.id, p);
+      dlg.close(); await loadBase(); render();
+    } catch(e){ $('#merr').textContent = niceError(e) }
+  };
+}
+
+/* ============================ Admin: Fahrer ============================ */
+async function viewDrivers(){
+  $('#app').innerHTML = `
+    <p class="muted" style="margin-top:8px">Fahrer registrieren sich selbst auf der Anmeldeseite (Name, E-Mail, Passwort) und erscheinen dann hier.</p>
+    ${S.profiles.map(p => `<div class="card row">
+      <b class="grow">${esc(p.name)}</b>
+      <span class="pill ${p.role==='admin'?'org':'gry'}">${p.role==='admin'?'Admin':'Fahrer'}</span>
+      ${p.id!==S.me.id ? `<button class="small" data-role="${p.id}">${p.role==='admin'?'Zum Fahrer machen':'Zum Admin machen'}</button>` : ''}
+      <button class="small" data-ren="${p.id}">Umbenennen</button>
+    </div>`).join('')}`;
+  $('#app').querySelectorAll('[data-role]').forEach(b => b.onclick = async () => {
+    const p = S.profiles.find(x=>x.id===b.dataset.role);
+    try { await API.update('profiles', p.id, {role: p.role==='admin'?'fahrer':'admin'}); await loadBase(); render() } catch(e){ alert(niceError(e)) }
+  });
+  $('#app').querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
+    const p = S.profiles.find(x=>x.id===b.dataset.ren); const n = prompt('Neuer Name', p.name);
+    if (n && n.trim()) { try { await API.update('profiles', p.id, {name:n.trim()}); await loadBase(); render() } catch(e){ alert(niceError(e)) } }
+  });
+}
+
+/* ============================ Schichtplan (beide) ============================ */
+async function viewPlan(){
+  const ws = S.weekStart; const we = addDays(ws, 7);
+  const shifts = await API.shiftsBetween(ws.toISOString(), we.toISOString());
+  const dayStart = new Date(S.day+'T00:00'); const dayEnd = addDays(dayStart,1);
+  const dayShifts = shifts.filter(s => new Date(s.starts_at) < dayEnd && new Date(s.ends_at) > dayStart);
+  const cars = S.cars.filter(c => c.active);
+  const days = [...Array(7)].map((_,i)=>addDays(ws,i));
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:6px">
+      <button class="small" id="pw">‹</button>
+      <b class="grow" style="text-align:center">${fmtDay(ws)} – ${fmtDay(addDays(ws,6))}</b>
+      <button class="small" id="nw">›</button>
+    </div>
+    <div class="days">${days.map(d => { const k=iso(d); const n = shifts.filter(s => iso(new Date(s.starts_at))===k).length;
+      return `<button data-day="${k}" class="${k===S.day?'on':''} ${k===today()?'today':''}">${d.toLocaleDateString('de-DE',{weekday:'short'})}<small>${pad(d.getDate())}.${pad(d.getMonth()+1)}. · ${n}</small></button>` }).join('')}</div>
+    <div class="card">
+      ${cars.map(c => { const cs = dayShifts.filter(s=>s.car_id===c.id).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
+        const lvl = worst(c);
+        return `<div class="slot"><div class="lbl"><span class="plate">${esc(c.plate)}</span><br><span class="muted">${esc((c.model||'').split(' ').slice(0,2).join(' '))}</span>${lvl==='red'?'<br><span class="pill red">Wartung!</span>':''}</div>
+          <div class="grow">${cs.map(s => `<button class="chip ${s.driver_id===S.me.id?'mine':''}" data-s="${s.id}">${esc(nameOf(s.driver_id))} ${fmtT(s.starts_at)}–${fmtT(s.ends_at)}</button>`).join('')}
+          <button class="chip" data-add="${c.id}" title="Schicht eintragen">＋</button></div></div>` }).join('')}
+    </div>`;
+  $('#pw').onclick = () => { S.weekStart = addDays(ws,-7); S.day = iso(S.weekStart); viewPlan() };
+  $('#nw').onclick = () => { S.weekStart = addDays(ws,7); S.day = iso(S.weekStart); viewPlan() };
+  $('#app').querySelectorAll('[data-day]').forEach(b => b.onclick = () => { S.day = b.dataset.day; viewPlan() });
+  $('#app').querySelectorAll('[data-add]').forEach(b => b.onclick = () => shiftDialog(null, {car_id:+b.dataset.add, date:S.day}));
+  $('#app').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const s = shifts.find(x=>x.id===+b.dataset.s); shiftDialog(s) });
+}
+
+/* ============================ Fahrer: Meine Schichten ============================ */
+async function viewMine(){
+  const from = addDays(new Date(),-30).toISOString(), to = addDays(new Date(),60).toISOString();
+  const mine = (await API.shiftsBetween(from,to)).filter(s => s.driver_id===S.me.id).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
+  const now = new Date().toISOString();
+  const next = mine.filter(s => s.ends_at > now), past = mine.filter(s => s.ends_at <= now).reverse().slice(0,10);
+  const row = s => { const c = carById(s.car_id); return `<div class="card row" data-s="${s.id}" style="cursor:pointer">
+      <div class="grow"><b>${fmtDay(new Date(s.starts_at))}</b> · ${fmtT(s.starts_at)}–${fmtT(s.ends_at)}<br>
+      <span class="plate">${esc(c?.plate)}</span> <span class="muted">${esc(c?.model||'')}</span></div>
+      ${s.starts_at <= now && s.ends_at > now ? '<span class="pill grn">läuft</span>' : ''}</div>` };
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:6px"><h2 class="grow" style="margin:6px 0">Kommende Schichten</h2><button class="pri" id="book">+ Schicht eintragen</button></div>
+    ${next.length ? next.map(row).join('') : '<div class="card muted">Noch keine Schicht eingetragen.</div>'}
+    ${past.length ? `<h2>Letzte Schichten</h2>${past.map(row).join('')}` : ''}`;
+  $('#book').onclick = () => shiftDialog(null, {date: today()});
+  $('#app').querySelectorAll('[data-s]').forEach(el => el.onclick = () => shiftDialog(mine.find(x=>x.id===+el.dataset.s)));
+}
+
+/* ============================ Schicht-Dialog ============================ */
+async function shiftDialog(s, preset={}){
+  const admin = isAdmin();
+  const own = !s || s.driver_id === S.me.id;
+  const started = s && new Date(s.starts_at) <= new Date();
+  const canEdit = admin || (own && !started);
+  const st = s ? new Date(s.starts_at) : null, en = s ? new Date(s.ends_at) : null;
+  const v = {
+    car_id: s?.car_id ?? preset.car_id ?? '',
+    driver_id: s?.driver_id ?? S.me.id,
+    date: s ? iso(st) : preset.date,
+    start: s ? `${pad(st.getHours())}:${pad(st.getMinutes())}` : '06:00',
+    end: s ? `${pad(en.getHours())}:${pad(en.getMinutes())}` : '16:00',
+    note: s?.note || ''
+  };
+  const dlg = $('#dlg');
+  const dis = canEdit ? '' : 'disabled';
+  dlg.innerHTML = `<form id="sf">
+    <h3>${s ? (canEdit ? 'Schicht bearbeiten' : 'Schicht') : 'Schicht eintragen'}</h3>
+    ${admin ? `<label>Fahrer</label><select name="driver_id" ${dis}>${S.profiles.map(p=>`<option value="${p.id}" ${p.id===v.driver_id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`
+            : `<p class="muted" style="margin:0">Fahrer: <b>${esc(nameOf(v.driver_id))}</b></p>`}
+    <div class="grid2">
+      <div><label>Datum</label><input type="date" name="date" value="${v.date}" required ${dis}></div>
+      <div><label>Auto</label><select name="car_id" required ${dis} id="carSel"></select></div>
+      <div><label>Beginn</label><input type="time" name="start" value="${v.start}" required ${dis}></div>
+      <div><label>Ende</label><input type="time" name="end" value="${v.end}" required ${dis}></div>
+    </div>
+    <p class="muted" id="hint"></p>
+    <label>Notiz</label><input name="note" value="${esc(v.note)}" ${dis}>
+    <div class="err" id="serr"></div>
+    <div class="actions">${s && canEdit ? '<button type="button" class="danger" id="sdel">Löschen</button>' : ''}<span class="grow"></span>
+      <button type="button" id="sc">${canEdit?'Abbrechen':'Schließen'}</button>${canEdit ? '<button class="pri">Speichern</button>' : ''}</div>
+    ${!canEdit && own ? '<p class="muted">Begonnene Schichten kann nur der Admin ändern.</p>' : ''}
+  </form>`;
+  dlg.showModal();
+  const form = $('#sf');
+  const range = () => {
+    const f = new FormData(form); const d = f.get('date'); if (!d) return null;
+    const a = new Date(`${d}T${f.get('start')}`), b = new Date(`${d}T${f.get('end')}`);
+    if (b <= a) b.setDate(b.getDate()+1); // über Mitternacht
+    return [a,b];
+  };
+  // Auto-Liste: zeigt, welche Autos in der Zeit frei sind
+  const fillCars = async () => {
+    const r = range(); const sel = $('#carSel'); const cur = sel.value || String(v.car_id);
+    let busy = new Set();
+    if (r){
+      const other = await API.shiftsBetween(r[0].toISOString(), r[1].toISOString());
+      busy = new Set(other.filter(x => x.id !== s?.id).map(x=>x.car_id));
+      const h = (r[1]-r[0])/36e5; $('#hint').textContent = `${h.toLocaleString('de-DE')} Std.${r[1].getDate()!==r[0].getDate()?' · endet am nächsten Tag':''}`;
+    }
+    sel.innerHTML = `<option value="">– wählen –</option>` + S.cars.filter(c=>c.active || c.id===v.car_id).map(c => {
+      const b = busy.has(c.id); const w = worst(c)==='red';
+      return `<option value="${c.id}" ${String(c.id)===cur&&!b?'selected':''} ${b?'disabled':''}>${esc(c.plate)}${b?' (belegt)':''}${w?' ⚠':''}</option>` }).join('');
+  };
+  await fillCars();
+  if (canEdit) form.querySelectorAll('[name=date],[name=start],[name=end]').forEach(i => i.onchange = fillCars);
+  $('#sc').onclick = () => dlg.close();
+  if (s && canEdit) $('#sdel').onclick = async () => {
+    if (!confirm('Schicht löschen?')) return;
+    try { await API.remove('shifts', s.id); dlg.close(); render() } catch(e){ $('#serr').textContent = niceError(e) }
+  };
+  form.onsubmit = async ev => {
+    ev.preventDefault(); const f = new FormData(form); const [a,b] = range();
+    if (!+f.get('car_id')) { $('#serr').textContent = 'Bitte ein freies Auto wählen.'; return }
+    if (!admin && a < new Date()) { $('#serr').textContent = 'Die Schicht liegt in der Vergangenheit.'; return }
+    const row = { car_id:+f.get('car_id'), driver_id: admin ? f.get('driver_id') : S.me.id, starts_at:a.toISOString(), ends_at:b.toISOString(), note:f.get('note')||null };
+    try { s ? await API.update('shifts', s.id, row) : await API.insert('shifts', row); S.day = iso(a); S.weekStart = startOfWeek(a); dlg.close(); render() }
+    catch(e){ $('#serr').textContent = niceError(e) }
+  };
+}
+
+boot();
+</script>
+</body>
+</html>

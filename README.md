@@ -1,0 +1,25 @@
+# HUber – Flotte & Schichtplan
+
+Web-App für 17 Autos: Fahrzeugdaten, Fälligkeiten (TÜV, Ölwechsel, Reifen, Wäsche, Versicherung) und Schichtplan (wer fährt wann welches Auto). Läuft im Browser, auch am Handy. Datenbank: Supabase.
+
+## Rollen
+- **Admin**: Übersicht mit allem, was fällig ist; Autos anlegen/bearbeiten; Wartung eintragen (setzt automatisch die nächste Fälligkeit); kompletter Schichtplan; Fahrer verwalten.
+- **Fahrer**: eigene Schichten sehen; Schicht eintragen (nur freie Autos wählbar); eigene Schichten ändern/löschen, solange sie noch nicht begonnen haben.
+
+Doppelbuchungen (ein Auto oder ein Fahrer zweimal zur gleichen Zeit) verhindert die Datenbank selbst. Schichten über Mitternacht gehen (z. B. 18:00–04:00).
+
+## Einrichten (ca. 10 Minuten)
+1. Auf [supabase.com](https://supabase.com) ein neues Projekt anlegen.
+2. **SQL Editor → New query**: den Inhalt von `supabase-schema.sql` einfügen → **Run**.
+3. **Project Settings → API**: `Project URL` und den `anon public` Schlüssel kopieren und oben in `index.html` bei `FLOTTE_CONFIG` eintragen.
+4. Seite öffnen, mit deiner E-Mail registrieren.
+5. Im SQL Editor die letzte Zeile aus `supabase-schema.sql` mit deiner E-Mail ausführen → du bist Admin.
+6. Fahrer registrieren sich selbst auf der Seite und tauchen dann unter **Fahrer** auf.
+
+Tipp: Unter **Authentication → Providers → Email** kannst du „Confirm email" ausschalten, dann müssen Fahrer keine Bestätigungs-Mail anklicken.
+
+## Online stellen
+Am einfachsten mit **GitHub Pages**: Repo → Settings → Pages → Branch `main`, Ordner `/ (root)` → Save. Die App ist dann unter `https://mohammedbabat.github.io/HUber/` erreichbar.
+
+## Demo-Modus
+Solange in `index.html` keine Supabase-Daten eingetragen sind, läuft die App im Demo-Modus mit 17 Beispielautos. Die Daten bleiben nur im Browser. Oben kann man zwischen Admin und Fahrer wechseln.
