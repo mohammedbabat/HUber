@@ -85,6 +85,7 @@
   .days button.today{border-color:var(--acc)}
   .chip{display:inline-flex;align-items:center;gap:6px;border-radius:9px;padding:4px 9px;margin:3px 4px 3px 0;font-size:13px;background:var(--line);border:0;cursor:pointer}
   .chip.mine{background:var(--acc);color:#fff}
+  .chip.carry{opacity:.75;font-style:italic}
   .slot{border-top:1px solid var(--line);padding:10px 0}
   .slot:first-child{border-top:0}
   .slot .head{display:flex;align-items:center;gap:8px}
@@ -553,7 +554,7 @@ async function viewOverview(){
     <h2>Heute</h2>
     <div class="card">${shifts.length ? shifts.sort((a,b)=>a.starts_at.localeCompare(b.starts_at)).map(s => `
       <div class="row" style="padding:3px 0"><span class="plate">${esc(carById(s.car_id)?.plate)}</span>
-      <span>${esc(nameOf(s.driver_id))}</span><span class="muted">${fmtT(s.starts_at)}–${fmtT(s.ends_at)}</span>
+      <span>${esc(nameOf(s.driver_id))}</span><span class="muted">${shiftTime(s, today())}</span>
       ${busyIds.has(s.car_id) && running.includes(s) ? '<span class="pill grn">unterwegs</span>' : ''}</div>`).join('') : '<span class="muted">Keine Schichten heute.</span>'}
     </div>
     <h2>Heute frei</h2>
@@ -734,6 +735,17 @@ function renderWaiting(){
 }
 
 /* ============================ Schichtplan (beide) ============================ */
+/* Schichten, die an Tag k laufen (auch Nachtschichten vom Vortag), nach Beginn sortiert */
+function onDay(shifts, k){
+  const a = new Date(k+'T00:00'), b = addDays(a, 1);
+  return shifts.filter(s => new Date(s.starts_at) < b && new Date(s.ends_at) > a).sort((x,y) => x.starts_at.localeCompare(y.starts_at));
+}
+/* Zeit-Text: "16:00–23:00", Nachtschicht "23:30–06:00 🌙", am Folgetag "🌙 bis 06:00" */
+function shiftTime(s, k){
+  const st = iso(new Date(s.starts_at)), en = iso(new Date(s.ends_at));
+  if (st < k) return `🌙 bis ${fmtT(s.ends_at)}`;
+  return `${fmtT(s.starts_at)}–${fmtT(s.ends_at)}${en > st ? ' 🌙' : ''}`;
+}
 async function viewPlan(){
   const ws = S.weekStart; const we = addDays(ws, 7);
   const shifts = await API.shiftsBetween(ws.toISOString(), we.toISOString());
@@ -752,19 +764,19 @@ async function viewPlan(){
       <thead><tr><th>Auto</th>${days.map(d=>`<th class="${iso(d)===today()?'today':''}">${fmtDay(d)}</th>`).join('')}</tr></thead>
       <tbody>${cars.map(c => `<tr><th><span class="plate">${esc(c.plate)}</span>${worst(c)==='red'?' <span class="pill red">Wartung!</span>':''}${c.model?`<br><span class="muted">${esc(c.model)}</span>`:''}</th>
         ${days.map(d => { const k = iso(d);
-          const cs = shifts.filter(x => x.car_id===c.id && iso(new Date(x.starts_at))===k).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
-          return `<td data-cell="${c.id}|${k}" class="${k===today()?'today':''}" title="Klicken: Schicht eintragen">${cs.map(x => `<button class="chip ${x.driver_id===S.me.id?'mine':''}" data-s="${x.id}">${fmtT(x.starts_at)}–${fmtT(x.ends_at)} ${esc(nameOf(x.driver_id))}</button>`).join('')}</td>` }).join('')}</tr>`).join('')}
+          const cs = onDay(shifts, k).filter(x => x.car_id===c.id);
+          return `<td data-cell="${c.id}|${k}" class="${k===today()?'today':''}" title="Klicken: Schicht eintragen">${cs.map(x => `<button class="chip ${x.driver_id===S.me.id?'mine':''} ${iso(new Date(x.starts_at))<k?'carry':''}" data-s="${x.id}">${shiftTime(x,k)} ${esc(nameOf(x.driver_id))}</button>`).join('')}</td>` }).join('')}</tr>`).join('')}
       </tbody></table></div>
-    <div class="days dayview">${days.map(d => { const k=iso(d); const n = shifts.filter(s => iso(new Date(s.starts_at))===k).length;
+    <div class="days dayview">${days.map(d => { const k=iso(d); const n = onDay(shifts, k).length;
       return `<button data-day="${k}" class="${k===S.day?'on':''} ${k===today()?'today':''}">${d.toLocaleDateString('de-DE',{weekday:'short'})}<small>${pad(d.getDate())}.${pad(d.getMonth()+1)}. · ${n}</small></button>` }).join('')}</div>
     <div class="card dayview">
-      ${cars.map(c => { const cs = dayShifts.filter(s=>s.car_id===c.id).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
+      ${cars.map(c => { const cs = onDay(dayShifts, S.day).filter(s=>s.car_id===c.id);
         const lvl = worst(c);
         return `<div class="slot"><div class="head"><span class="plate">${esc(c.plate)}</span>
             <span class="drv">${esc(c.model||'')}</span>
             ${lvl==='red'?'<span class="pill red" title="Wartung überfällig">⚠</span>':''}
             <button class="add" data-add="${c.id}">+ Schicht</button></div>
-          ${cs.length?`<div class="shifts">${cs.map(s => `<button class="chip ${s.driver_id===S.me.id?'mine':''}" data-s="${s.id}">${fmtT(s.starts_at)}–${fmtT(s.ends_at)} · ${esc(nameOf(s.driver_id))}</button>`).join('')}</div>`:''}</div>` }).join('')}
+          ${cs.length?`<div class="shifts">${cs.map(s => `<button class="chip ${s.driver_id===S.me.id?'mine':''} ${iso(new Date(s.starts_at))<S.day?'carry':''}" data-s="${s.id}">${shiftTime(s,S.day)} · ${esc(nameOf(s.driver_id))}</button>`).join('')}</div>`:''}</div>` }).join('')}
     </div>`;
   $('#pw').onclick = () => { S.weekStart = addDays(ws,-7); S.day = iso(S.weekStart); viewPlan() };
   $('#nw').onclick = () => { S.weekStart = addDays(ws,7); S.day = iso(S.weekStart); viewPlan() };
