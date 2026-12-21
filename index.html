@@ -210,6 +210,7 @@ const Demo = {
       {id:'u-1', name:'Ali', role:'fahrer', phone:''},
       {id:'u-2', name:'Hassan', role:'fahrer', phone:''},
       {id:'u-3', name:'Yusuf', role:'fahrer', phone:''},
+      {id:'u-4', name:'Karim (neu)', role:'fahrer', phone:'', status:'pending'},
     ];
     const mk = (id,car,drv,day,h,len)=>{ const s=new Date(t); s.setDate(s.getDate()+day); s.setHours(h,0,0,0); const e=new Date(s); e.setHours(e.getHours()+len); return {id,car_id:car,driver_id:drv,starts_at:s.toISOString(),ends_at:e.toISOString(),note:''} };
     const shifts = [mk(1,1,'u-1',0,6,10), mk(2,1,'u-2',0,17,10), mk(3,2,'u-3',0,8,9), mk(4,3,'u-admin',1,6,10), mk(5,1,'u-1',1,6,10)];
@@ -255,6 +256,10 @@ const API = {
   async update(table, id, patch){
     if (DEMO){ const d=Demo.db(); const r=d[table].find(x=>x.id===id); if(table==='shifts') checkOverlapDemo(d,{...r,...patch}); Object.assign(r,patch); Demo.save(d); return r }
     const { data, error } = await sb.from(table).update(patch).eq('id', id).select().single(); if (error) throw error; return data;
+  },
+  async rejectUser(uid){
+    if (DEMO){ const d=Demo.db(); d.profiles = d.profiles.filter(p => p.id!==uid); Demo.save(d); return }
+    const { error } = await sb.rpc('admin_reject_user', { uid }); if (error) throw error;
   },
   async remove(table, id){
     if (DEMO){ const d=Demo.db(); d[table]=d[table].filter(x=>x.id!==id); Demo.save(d); return }
@@ -459,6 +464,7 @@ async function start(){
     await loadBase();
     S.me = S.profiles.find(p => p.id === ses.user.id);
     if (!S.me) { $('#app').innerHTML = `<div class="card">Profil nicht gefunden. Wurde das SQL-Skript ausgeführt?</div>`; return }
+    if ((S.me.status || 'active') !== 'active') return renderWaiting();
   } catch(e){ $('#app').innerHTML = `<div class="card">Fehler: ${esc(niceError(e))}</div>`; return }
   $('#logout').hidden = DEMO;
   $('#logout').onclick = () => API.signOut();
@@ -507,7 +513,7 @@ function renderLogin(){
 
 function renderTabs(){
   const tabs = adminView()
-    ? [['overview','Übersicht','🏠'],['cars','Autos','🚗'],['plan','Schichtplan','📅'],['fuel','Tankbelege','⛽'],['drivers','Fahrer','👥']]
+    ? [['overview','Übersicht','🏠'],['cars','Autos','🚗'],['plan','Schichtplan','📅'],['fuel','Tankbelege','⛽'],['drivers', 'Fahrer' + (S.profiles.some(p=>p.status==='pending') ? ` (${S.profiles.filter(p=>p.status==='pending').length})` : ''),'👥']]
     : [['mine','Meine Schichten','🕒'],['plan','Schichtplan','📅'],['fuel','Tankbelege','⛽']];
   $('#tabs').innerHTML = tabs.map(([k,l,i]) => `<button data-t="${k}" class="${S.tab===k?'on':''}"><span class="ic">${i}</span>${l}</button>`).join('');
   $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; renderTabs(); render(); scrollTo(0,0) });
@@ -528,7 +534,9 @@ async function viewOverview(){
   for (const c of active) for (const d of dues(c)) if (d.level==='red' || d.level==='org') items.push({c,d});
   items.sort((a,b) => (a.d.level==='red'?0:1) - (b.d.level==='red'?0:1) || (a.d.n??0)-(b.d.n??0));
   const busyIds = new Set(running.map(s=>s.car_id));
+  const pending = S.profiles.filter(p => p.status === 'pending').length;
   $('#app').innerHTML = `
+    ${pending ? `<div class="card row" style="background:var(--orgbg);border-color:var(--org)"><span class="grow">👋 <b>${pending} neue Registrierung${pending>1?'en':''}</b> warte${pending>1?'n':'t'} auf deine Freigabe.</span><button class="small pri" id="goDrv">Ansehen</button></div>` : ''}
     <div class="stats" style="margin-top:6px">
       <div class="stat"><b>${active.length}</b><span class="muted">Autos aktiv</span></div>
       <div class="stat"><b>${running.length}</b><span class="muted">gerade unterwegs</span></div>
@@ -551,6 +559,7 @@ async function viewOverview(){
     <h2>Heute frei</h2>
     <div class="card">${active.filter(c => !shifts.some(s=>s.car_id===c.id)).map(c=>`<span class="pill gry">${esc(c.plate)}</span>`).join('') || '<span class="muted">Alle Autos sind heute eingeplant.</span>'}</div>
     </div></div>`;
+  if (pending) $('#goDrv').onclick = () => { S.tab = 'drivers'; renderTabs(); render() };
   $('#app').querySelectorAll('[data-done]').forEach(b => b.onclick = () => { const [id,key] = b.dataset.done.split('|'); maintDialog(carById(+id), key) });
 }
 
@@ -684,22 +693,44 @@ function maintDialog(c, type){
 
 /* ============================ Admin: Fahrer ============================ */
 async function viewDrivers(){
+  const st = p => p.status || 'active';
+  const pend = S.profiles.filter(p => st(p)==='pending'), act = S.profiles.filter(p => st(p)==='active'), blk = S.profiles.filter(p => st(p)==='blocked');
+  const card = (p, btns) => `<div class="card row"><b class="grow">${esc(p.name)}</b>${btns}</div>`;
   $('#app').innerHTML = `
-    <p class="muted" style="margin-top:8px">Fahrer registrieren sich selbst auf der Anmeldeseite (Name, E-Mail, Passwort) und erscheinen dann hier.</p>
-    <div class="list">${S.profiles.map(p => `<div class="card row">
-      <b class="grow">${esc(p.name)}</b>
+    <p class="muted" style="margin-top:8px">Fahrer registrieren sich selbst auf der Anmeldeseite. Danach musst du sie hier annehmen, vorher sehen sie nichts.</p>
+    ${pend.length ? `<h2>Warten auf Freigabe (${pend.length})</h2><div class="list">${pend.map(p => card(p, `
+      <span class="pill org">neu</span><button class="small pri" data-ok="${p.id}">✓ Annehmen</button><button class="small danger" data-no="${p.id}">Ablehnen</button>`)).join('')}</div>` : ''}
+    <h2>Aktiv (${act.length})</h2>
+    <div class="list">${act.map(p => card(p, `
       <span class="pill ${p.role==='admin'?'org':'gry'}">${p.role==='admin'?'Admin':'Fahrer'}</span>
-      ${p.id!==S.me.id ? `<button class="small" data-role="${p.id}">${p.role==='admin'?'Zum Fahrer machen':'Zum Admin machen'}</button>` : ''}
-      <button class="small" data-ren="${p.id}">Umbenennen</button>
-    </div>`).join('')}</div>`;
-  $('#app').querySelectorAll('[data-role]').forEach(b => b.onclick = async () => {
-    const p = S.profiles.find(x=>x.id===b.dataset.role);
-    try { await API.update('profiles', p.id, {role: p.role==='admin'?'fahrer':'admin'}); await loadBase(); render() } catch(e){ alert(niceError(e)) }
+      ${p.id!==S.me.id ? `<button class="small" data-role="${p.id}">${p.role==='admin'?'Zum Fahrer machen':'Zum Admin machen'}</button><button class="small danger" data-block="${p.id}">Blockieren</button>` : ''}
+      <button class="small" data-ren="${p.id}">Umbenennen</button>`)).join('')}</div>
+    ${blk.length ? `<h2>Blockiert (${blk.length})</h2><div class="list">${blk.map(p => card(p, `
+      <span class="pill red">blockiert</span><button class="small" data-ok="${p.id}">Entsperren</button>`)).join('')}</div>` : ''}`;
+  const reload = async () => { await loadBase(); renderTabs(); render() };
+  const act1 = (sel, fn) => $('#app').querySelectorAll(sel).forEach(b => b.onclick = async () => {
+    const p = S.profiles.find(x => x.id === Object.values(b.dataset)[0]);
+    try { if (await fn(p) !== false) await reload() } catch(e){ alert(niceError(e)) }
   });
-  $('#app').querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
-    const p = S.profiles.find(x=>x.id===b.dataset.ren); const n = prompt('Neuer Name', p.name);
-    if (n && n.trim()) { try { await API.update('profiles', p.id, {name:n.trim()}); await loadBase(); render() } catch(e){ alert(niceError(e)) } }
-  });
+  act1('[data-ok]', p => API.update('profiles', p.id, {status:'active'}));
+  act1('[data-block]', p => confirm(`${p.name} blockieren? Er kann sich dann nicht mehr anmelden und sieht nichts mehr.`) ? API.update('profiles', p.id, {status:'blocked'}) : false);
+  act1('[data-no]', p => confirm(`Registrierung von ${p.name} ablehnen? Das Konto wird gelöscht.`) ? API.rejectUser(p.id) : false);
+  act1('[data-role]', p => API.update('profiles', p.id, {role: p.role==='admin'?'fahrer':'admin'}));
+  act1('[data-ren]', p => { const n = prompt('Neuer Name', p.name); return n && n.trim() ? API.update('profiles', p.id, {name:n.trim()}) : false });
+}
+
+/* Konto wartet auf Freigabe oder ist blockiert */
+function renderWaiting(){
+  $('#tabs').innerHTML = ''; $('#modeSw').hidden = true; $('#area').hidden = true; $('header').classList.remove('adm');
+  $('#who').textContent = S.me.name; $('#logout').hidden = DEMO; $('#logout').onclick = () => API.signOut();
+  const blocked = S.me.status === 'blocked';
+  $('#app').innerHTML = `<div class="card center" style="text-align:center">
+    <div style="font-size:44px">${blocked ? '⛔' : '⏳'}</div>
+    <h2>${blocked ? 'Dein Konto ist gesperrt' : 'Danke für deine Registrierung!'}</h2>
+    <p>${blocked ? 'Bitte melde dich beim Admin.' : 'Der Admin muss dein Konto noch freigeben. Danach kannst du die App benutzen.'}</p>
+    <div class="actions" style="justify-content:center">${blocked ? '' : '<button class="pri" id="recheck">Neu prüfen</button>'}</div>
+  </div>`;
+  if (!blocked) $('#recheck').onclick = () => start();
 }
 
 /* ============================ Schichtplan (beide) ============================ */
@@ -1012,7 +1043,7 @@ async function shiftDialog(s, preset={}){
   const dis = canEdit ? '' : 'disabled';
   dlg.innerHTML = `<form id="sf">
     <h3>${s ? (canEdit ? 'Schicht bearbeiten' : 'Schicht') : 'Schicht eintragen'}</h3>
-    ${admin ? `<label>Fahrer</label><select name="driver_id" ${dis}>${S.profiles.map(p=>`<option value="${p.id}" ${p.id===v.driver_id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`
+    ${admin ? `<label>Fahrer</label><select name="driver_id" ${dis}>${S.profiles.filter(p => (p.status||'active')==='active' || p.id===v.driver_id).map(p=>`<option value="${p.id}" ${p.id===v.driver_id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`
             : `<p class="muted" style="margin:0">Fahrer: <b>${esc(nameOf(v.driver_id))}</b></p>`}
     <div class="grid2">
       <div><label>Datum</label><input type="date" name="date" value="${v.date}" required ${dis}></div>

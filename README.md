@@ -14,16 +14,19 @@ Web-App für 17 Autos: Fahrzeugdaten, Fälligkeiten (TÜV, Ölwechsel, Reifen, W
 
 Admins sind gleichzeitig Fahrer: Oben rechts wechseln sie zwischen **Admin-Bereich** (orange markiert) und ihrer eigenen **Fahrer-Seite** (eigene Schichten, eigene Tankbelege). Normale Fahrer sehen den Admin-Bereich nicht, auch die Datenbank lässt sie dort nichts lesen oder ändern.
 
+## Neue Fahrer freigeben
+Wer sich neu registriert, sieht zuerst nur „Der Admin muss dein Konto noch freigeben“. Im Admin-Bereich unter **Fahrer** stehen neue Konten oben bei „Warten auf Freigabe“: **Annehmen** oder **Ablehnen** (Konto wird gelöscht). Aktive Fahrer kann der Admin **blockieren** und später **entsperren**; blockierte sehen nichts mehr. Das ist auch in der Datenbank abgesichert (`supabase-freigabe.sql`).
+
 Doppelbuchungen (ein Auto oder ein Fahrer zweimal zur gleichen Zeit) verhindert die Datenbank selbst. Schichten über Mitternacht gehen (z. B. 18:00–04:00).
 
 ## Einrichten (ca. 10 Minuten)
 1. Auf [supabase.com](https://supabase.com) ein neues Projekt anlegen.
 2. **SQL Editor → New query**: den Inhalt von `supabase-schema.sql` einfügen → **Run**.
-3. Danach genauso `supabase-autos.sql` ausführen: legt die 16 Autos mit ihren Stammfahrern an. Dann `supabase-tankbelege.sql` für die Tankbelege.
+3. Danach genauso `supabase-autos.sql` ausführen: legt die 16 Autos mit ihren Stammfahrern an. Dann `supabase-tankbelege.sql` für die Tankbelege und `supabase-freigabe.sql` für die Freigabe neuer Konten.
 4. **Project Settings → API**: `Project URL` und den `anon public` Schlüssel kopieren und oben in `index.html` bei `FLOTTE_CONFIG` eintragen.
 5. Seite öffnen, mit deiner E-Mail registrieren.
-6. Im SQL Editor die letzte Zeile aus `supabase-schema.sql` mit deiner E-Mail ausführen → du bist Admin.
-7. Fahrer registrieren sich selbst auf der Seite und tauchen dann unter **Fahrer** auf.
+6. Das allererste Konto wird automatisch Admin (mit `supabase-freigabe.sql`). Sonst: im SQL Editor die letzte Zeile aus `supabase-schema.sql` mit deiner E-Mail ausführen.
+7. Fahrer registrieren sich selbst auf der Seite; du nimmst sie unter **Fahrer** an.
 
 Tipp: Unter **Authentication → Providers → Email** kannst du „Confirm email" ausschalten, dann müssen Fahrer keine Bestätigungs-Mail anklicken.
 
