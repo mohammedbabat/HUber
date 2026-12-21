@@ -36,7 +36,9 @@ $$;
 -- ---------- Autos ----------
 create table if not exists public.cars (
   id                 bigint generated always as identity primary key,
+  nr                 int,                           -- laufende Nummer (Liste)
   plate              text not null unique,          -- Kennzeichen
+  drivers            text,                          -- Stammfahrer, z. B. "Bashar + Eid"
   model              text,                          -- Marke / Modell
   year               int,                           -- Baujahr
   vin                text,                          -- Fahrgestellnummer
@@ -53,6 +55,10 @@ create table if not exists public.cars (
   active             boolean not null default true,
   created_at         timestamptz not null default now()
 );
+
+-- falls die Tabelle schon ohne diese Spalten angelegt wurde:
+alter table public.cars add column if not exists nr int;
+alter table public.cars add column if not exists drivers text;
 
 -- ---------- Wartungs-Verlauf ----------
 create table if not exists public.maintenance (

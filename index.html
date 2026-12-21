@@ -97,9 +97,9 @@ const Demo = {
   save(d){ localStorage.setItem(this.key, JSON.stringify(d)) },
   seed(){
     const t = new Date(); const d = n => iso(addDays(t, n));
-    const models = ['Toyota Corolla Hybrid','Toyota Camry Hybrid','Skoda Octavia','VW Passat','Kia Niro EV','Hyundai Ioniq','Mercedes E-Klasse','Toyota Prius+','Skoda Superb','Tesla Model 3','VW Touran','Ford Galaxy','Toyota RAV4 Hybrid','Kia EV6','Hyundai Kona EV','Skoda Enyaq','VW ID.4'];
-    const cars = models.map((m,i)=>({
-      id:i+1, plate:`B-FL ${101+i}`, model:m, year:2019+(i%5), vin:'', km:60000+i*7300,
+    const list = [['HH-170','fourani mohammad'],['HS-109','Bashar + Eid'],['HM-108','Radwan + Haji'],['HB-170','ALI 2'],['HH-171','Mothana + amer'],['HA-170','abbas'],['HO-116','Ali'],['HR-113','Ramzi + Abdo'],['HN-108','Fadi + Osma Osman'],['JH-169','El ayachi + Yusuf'],['HZ-225','eyad'],['HS-120','Almussa + Bassam'],['HZ-110','Hadi + Samer'],['HB-114','Babat + hassan'],['HW-168',''],['HB-128','masoud + omar']];
+    const cars = list.map(([plate,drivers],i)=>({
+      id:i+1, nr:i+1, plate, drivers, model:'', year:null, vin:'', km:60000+i*7300,
       tuev_due:d(-5+i*23), oil_due_date:d(10+i*17), oil_due_km:70000+i*7300+ (i%4===0?-500:4000),
       tires_due:d(i%3?40+i*9:-2), tire_type:i%2?'Ganzjahr':'Winter', wash_last:d(-(i%10)), wash_interval_days:7,
       insurance_due:d(90+i*11), notes:'', active:true }));
@@ -226,7 +226,7 @@ const nameOf = id => S.profiles.find(p => p.id === id)?.name || '?';
 
 async function loadBase(){
   [S.cars, S.profiles] = await Promise.all([API.list('cars','plate'), API.list('profiles','name')]);
-  S.cars.sort((a,b)=>a.plate.localeCompare(b.plate,'de',{numeric:true}));
+  S.cars.sort((a,b)=>(a.nr??999)-(b.nr??999) || a.plate.localeCompare(b.plate,'de',{numeric:true}));
 }
 
 /* ============================ Start ============================ */
@@ -331,13 +331,13 @@ async function viewOverview(){
 /* ============================ Admin: Autos ============================ */
 async function viewCars(){
   const f = S.carFilter.toLowerCase();
-  const list = S.cars.filter(c => !f || (c.plate+' '+(c.model||'')).toLowerCase().includes(f));
+  const list = S.cars.filter(c => !f || (c.plate+' '+(c.model||'')+' '+(c.drivers||'')).toLowerCase().includes(f));
   $('#app').innerHTML = `
-    <div class="row" style="margin-top:6px"><input type="search" id="cf" placeholder="Suchen: Kennzeichen oder Modell" value="${esc(S.carFilter)}" class="grow"><button class="pri" id="addCar">+ Auto</button></div>
+    <div class="row" style="margin-top:6px"><input type="search" id="cf" placeholder="Suchen: Kennzeichen, Modell oder Fahrer" value="${esc(S.carFilter)}" class="grow"><button class="pri" id="addCar">+ Auto</button></div>
     <p class="muted">${S.cars.length} Autos</p>
     ${list.map(c => `
       <div class="card" data-car="${c.id}" style="cursor:pointer">
-        <div class="row"><span class="plate">${esc(c.plate)}</span><span class="muted grow">${esc(c.model||'')} ${c.year?'· '+c.year:''}</span>
+        <div class="row">${c.nr?`<span class="muted">${c.nr}.</span>`:''}<span class="plate">${esc(c.plate)}</span><span class="muted grow">${esc(c.drivers||'kein Stammfahrer')}${c.model?' · '+esc(c.model):''}</span>
         ${c.active ? '' : '<span class="pill gry">inaktiv</span>'}<span class="muted">${km(c.km)}</span></div>
         <div style="margin-top:6px">${dues(c).map(d=>`<span class="pill ${d.level}">${esc(d.text)}</span>`).join('')}</div>
       </div>`).join('')}`;
@@ -353,6 +353,7 @@ async function carDetail(c){
   const dlg = $('#dlg');
   dlg.innerHTML = `<form method="dialog">
     <h3><span class="plate">${esc(c.plate)}</span> <span class="muted">${esc(c.model||'')}</span></h3>
+    <p style="margin:0 0 8px">Stammfahrer: <b>${esc(c.drivers||'–')}</b></p>
     <div>${dues(c).map(d=>`<span class="pill ${d.level}">${esc(d.text)}</span>`).join('')}</div>
     <table style="margin-top:10px">
       <tr><td class="muted">Baujahr</td><td>${esc(c.year||'–')}</td><td class="muted">km-Stand</td><td>${km(c.km)}</td></tr>
@@ -379,7 +380,8 @@ function carDialog(c){
   dlg.innerHTML = `<form id="cfm">
     <h3>${c ? 'Auto bearbeiten' : 'Neues Auto'}</h3>
     <div class="grid2">
-      ${inp('plate','Kennzeichen *','text','required')}${inp('model','Marke / Modell')}
+      ${inp('nr','Nr.','number')}${inp('plate','Kennzeichen *','text','required')}
+      ${inp('drivers','Stammfahrer (z. B. Bashar + Eid)')}${inp('model','Marke / Modell')}
       ${inp('year','Baujahr','number')}${inp('km','km-Stand','number')}
       ${inp('tuev_due','TÜV fällig','date')}${inp('insurance_due','Versicherung fällig','date')}
       ${inp('oil_due_date','Ölwechsel fällig (Datum)','date')}${inp('oil_due_km','Ölwechsel fällig (km)','number')}
@@ -402,8 +404,8 @@ function carDialog(c){
   $('#cfm').onsubmit = async ev => {
     ev.preventDefault();
     const f = new FormData(ev.target); const row = {};
-    for (const k of ['plate','model','vin','tire_type','notes']) row[k] = (f.get(k)||'').trim() || null;
-    for (const k of ['year','km','oil_due_km','wash_interval_days']) row[k] = f.get(k) === '' ? null : +f.get(k);
+    for (const k of ['plate','drivers','model','vin','tire_type','notes']) row[k] = (f.get(k)||'').trim() || null;
+    for (const k of ['nr','year','km','oil_due_km','wash_interval_days']) row[k] = f.get(k) === '' ? null : +f.get(k);
     for (const k of ['tuev_due','insurance_due','oil_due_date','tires_due','wash_last']) row[k] = f.get(k) || null;
     row.plate = row.plate.toUpperCase(); row.wash_interval_days ||= 7; row.active = !!f.get('active');
     try { c ? await API.update('cars', c.id, row) : await API.insert('cars', row); dlg.close(); await loadBase(); render() }
@@ -488,7 +490,7 @@ async function viewPlan(){
     <div class="card">
       ${cars.map(c => { const cs = dayShifts.filter(s=>s.car_id===c.id).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
         const lvl = worst(c);
-        return `<div class="slot"><div class="lbl"><span class="plate">${esc(c.plate)}</span><br><span class="muted">${esc((c.model||'').split(' ').slice(0,2).join(' '))}</span>${lvl==='red'?'<br><span class="pill red">Wartung!</span>':''}</div>
+        return `<div class="slot"><div class="lbl"><span class="plate">${esc(c.plate)}</span><br><span class="muted">${esc(c.drivers||'')}</span>${lvl==='red'?'<br><span class="pill red">Wartung!</span>':''}</div>
           <div class="grow">${cs.map(s => `<button class="chip ${s.driver_id===S.me.id?'mine':''}" data-s="${s.id}">${esc(nameOf(s.driver_id))} ${fmtT(s.starts_at)}–${fmtT(s.ends_at)}</button>`).join('')}
           <button class="chip" data-add="${c.id}" title="Schicht eintragen">＋</button></div></div>` }).join('')}
     </div>`;

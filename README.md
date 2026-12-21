@@ -11,10 +11,11 @@ Doppelbuchungen (ein Auto oder ein Fahrer zweimal zur gleichen Zeit) verhindert 
 ## Einrichten (ca. 10 Minuten)
 1. Auf [supabase.com](https://supabase.com) ein neues Projekt anlegen.
 2. **SQL Editor → New query**: den Inhalt von `supabase-schema.sql` einfügen → **Run**.
-3. **Project Settings → API**: `Project URL` und den `anon public` Schlüssel kopieren und oben in `index.html` bei `FLOTTE_CONFIG` eintragen.
-4. Seite öffnen, mit deiner E-Mail registrieren.
-5. Im SQL Editor die letzte Zeile aus `supabase-schema.sql` mit deiner E-Mail ausführen → du bist Admin.
-6. Fahrer registrieren sich selbst auf der Seite und tauchen dann unter **Fahrer** auf.
+3. Danach genauso `supabase-autos.sql` ausführen: legt die 16 Autos mit ihren Stammfahrern an.
+4. **Project Settings → API**: `Project URL` und den `anon public` Schlüssel kopieren und oben in `index.html` bei `FLOTTE_CONFIG` eintragen.
+5. Seite öffnen, mit deiner E-Mail registrieren.
+6. Im SQL Editor die letzte Zeile aus `supabase-schema.sql` mit deiner E-Mail ausführen → du bist Admin.
+7. Fahrer registrieren sich selbst auf der Seite und tauchen dann unter **Fahrer** auf.
 
 Tipp: Unter **Authentication → Providers → Email** kannst du „Confirm email" ausschalten, dann müssen Fahrer keine Bestätigungs-Mail anklicken.
 
@@ -22,4 +23,4 @@ Tipp: Unter **Authentication → Providers → Email** kannst du „Confirm emai
 Am einfachsten mit **GitHub Pages**: Repo → Settings → Pages → Branch `main`, Ordner `/ (root)` → Save. Die App ist dann unter `https://mohammedbabat.github.io/HUber/` erreichbar.
 
 ## Demo-Modus
-Solange in `index.html` keine Supabase-Daten eingetragen sind, läuft die App im Demo-Modus mit 17 Beispielautos. Die Daten bleiben nur im Browser. Oben kann man zwischen Admin und Fahrer wechseln.
+Solange in `index.html` keine Supabase-Daten eingetragen sind, läuft die App im Demo-Modus mit den 16 Autos aus der Liste und Beispiel-Terminen. Die Daten bleiben nur im Browser. Oben kann man zwischen Admin und Fahrer wechseln.
