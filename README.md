@@ -12,6 +12,8 @@ Web-App für 17 Autos: Fahrzeugdaten, Fälligkeiten (TÜV, Ölwechsel, Reifen, W
 - Der km-Stand vom Beleg wird automatisch beim Auto übernommen (wenn er höher ist).
 - Fotos liegen privat im Supabase-Speicher (Bucket `tankbelege`) und werden vor dem Hochladen verkleinert. Einrichten: `supabase-tankbelege.sql` im SQL Editor ausführen.
 
+Admins sind gleichzeitig Fahrer: Oben rechts wechseln sie zwischen **Admin-Bereich** (orange markiert) und ihrer eigenen **Fahrer-Seite** (eigene Schichten, eigene Tankbelege). Normale Fahrer sehen den Admin-Bereich nicht, auch die Datenbank lässt sie dort nichts lesen oder ändern.
+
 Doppelbuchungen (ein Auto oder ein Fahrer zweimal zur gleichen Zeit) verhindert die Datenbank selbst. Schichten über Mitternacht gehen (z. B. 18:00–04:00).
 
 ## Einrichten (ca. 10 Minuten)

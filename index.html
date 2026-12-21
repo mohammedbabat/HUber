@@ -25,7 +25,11 @@
   *{box-sizing:border-box}
   body{margin:0;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
   header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;gap:10px}
-  header h1{font-size:17px;margin:0;flex:1}
+  header h1{font-size:17px;margin:0;flex:1;white-space:nowrap}
+  header.adm{border-bottom:3px solid var(--org)}
+  header .area{font-size:12px;font-weight:700;color:var(--org);background:var(--orgbg);border-radius:999px;padding:2px 8px;margin-left:6px;vertical-align:2px}
+  #modeSw{font-weight:600;white-space:nowrap}
+  @media (max-width:759px){ .who{display:none} }
   header img{width:26px;height:26px;border-radius:7px;vertical-align:-6px;margin-right:6px}
   .who{font-size:13px;color:var(--muted)}
   header{padding-top:max(10px, env(safe-area-inset-top))}
@@ -149,8 +153,9 @@
 
 <div id="banner"></div>
 <header>
-  <h1><img src="icon-192.png" alt="">Flotte</h1>
+  <h1><img src="icon-192.png" alt="">Flotte<span class="area" id="area" hidden>Admin</span></h1>
   <span class="who" id="who"></span>
+  <button class="small" id="modeSw" hidden></button>
   <button class="small" id="logout" hidden>Abmelden</button>
 </header>
 <nav id="tabs"></nav>
@@ -336,8 +341,9 @@ function dues(car){
 const worst = car => { const r={gry:0,grn:1,org:2,red:3}; return dues(car).reduce((a,b)=> r[b.level]>r[a]?b.level:a,'grn') };
 
 /* ============================ Zustand ============================ */
-const S = { me:null, cars:[], profiles:[], tab:null, day: today(), weekStart: startOfWeek(new Date()), carFilter:'', fuel:{ driver:'', car:'', month: today().slice(0,7) } };
-const isAdmin = () => S.me?.role === 'admin';
+const S = { me:null, cars:[], profiles:[], tab:null, day: today(), weekStart: startOfWeek(new Date()), carFilter:'', mode: localStorage.getItem('huber_mode') || 'admin', fuel:{ driver:'', car:'', month: today().slice(0,7) } };
+const isAdmin = () => S.me?.role === 'admin';            // Rolle in der Datenbank
+const adminView = () => isAdmin() && S.mode === 'admin';  // gerade im Admin-Bereich?
 const carById = id => S.cars.find(c => c.id === id);
 const nameOf = id => S.profiles.find(p => p.id === id)?.name || '?';
 
@@ -367,15 +373,28 @@ async function start(){
     S.me = S.profiles.find(p => p.id === ses.user.id);
     if (!S.me) { $('#app').innerHTML = `<div class="card">Profil nicht gefunden. Wurde das SQL-Skript ausgeführt?</div>`; return }
   } catch(e){ $('#app').innerHTML = `<div class="card">Fehler: ${esc(niceError(e))}</div>`; return }
-  $('#who').textContent = `${S.me.name} · ${isAdmin() ? 'Admin' : 'Fahrer'}`;
   $('#logout').hidden = DEMO;
   $('#logout').onclick = () => API.signOut();
-  S.tab = isAdmin() ? 'overview' : 'mine';
-  renderTabs(); render();
+  setMode(isAdmin() ? S.mode : 'fahrer', false);
+}
+
+/* Admins haben zwei getrennte Bereiche: Admin-Bereich und ihre eigene Fahrer-Seite.
+   Fahrer sehen nur die Fahrer-Seite (den Umschalter gibt es für sie nicht). */
+function setMode(m, remember = true){
+  if (!isAdmin()) m = 'fahrer';
+  S.mode = m; if (remember) localStorage.setItem('huber_mode', m);
+  const adm = adminView();
+  $('#who').textContent = `${S.me.name} · ${adm ? 'Admin-Bereich' : 'Fahrer'}`;
+  $('header').classList.toggle('adm', adm); $('#area').hidden = !adm;
+  const sw = $('#modeSw'); sw.hidden = !isAdmin();
+  sw.textContent = adm ? '🚗 Fahrer-Seite' : '🔧 Admin-Bereich';
+  sw.onclick = () => setMode(adminView() ? 'fahrer' : 'admin');
+  S.tab = adm ? 'overview' : 'mine';
+  renderTabs(); render(); scrollTo(0,0);
 }
 
 function renderLogin(){
-  $('#tabs').innerHTML = ''; $('#who').textContent = ''; $('#logout').hidden = true;
+  $('#tabs').innerHTML = ''; $('#who').textContent = ''; $('#logout').hidden = true; $('#modeSw').hidden = true; $('#area').hidden = true; $('header').classList.remove('adm');
   let mode = 'in';
   const draw = () => {
     $('#app').innerHTML = `<div class="card center">
@@ -400,7 +419,7 @@ function renderLogin(){
 }
 
 function renderTabs(){
-  const tabs = isAdmin()
+  const tabs = adminView()
     ? [['overview','Übersicht','🏠'],['cars','Autos','🚗'],['plan','Schichtplan','📅'],['fuel','Tankbelege','⛽'],['drivers','Fahrer','👥']]
     : [['mine','Meine Schichten','🕒'],['plan','Schichtplan','📅'],['fuel','Tankbelege','⛽']];
   $('#tabs').innerHTML = tabs.map(([k,l,i]) => `<button data-t="${k}" class="${S.tab===k?'on':''}"><span class="ic">${i}</span>${l}</button>`).join('');
@@ -653,7 +672,7 @@ async function viewMine(){
 
 /* ============================ Tankbelege (beide) ============================ */
 async function viewFuel(){
-  const admin = isAdmin(); const F = S.fuel;
+  const admin = adminView(); const F = S.fuel;
   let filter = {};
   if (admin){
     filter = { driver_id: F.driver || undefined, car_id: F.car ? +F.car : undefined };
@@ -693,7 +712,7 @@ async function viewFuel(){
 async function receiptDetail(r, urls){
   const c = carById(r.car_id); const dlg = $('#dlg');
   const own = r.driver_id === S.me.id;
-  const canDel = isAdmin() || (own && (Date.now() - new Date(r.created_at)) < 24*36e5);
+  const canDel = adminView() || (own && (Date.now() - new Date(r.created_at)) < 24*36e5);
   let url = urls[r.photo_path];
   if (!url) url = (await API.receiptUrls([r.photo_path]))[r.photo_path];
   dlg.innerHTML = `<form method="dialog">
@@ -783,7 +802,7 @@ async function receiptDialog(){
 
 /* ============================ Schicht-Dialog ============================ */
 async function shiftDialog(s, preset={}){
-  const admin = isAdmin();
+  const admin = adminView();
   const own = !s || s.driver_id === S.me.id;
   const started = s && new Date(s.starts_at) <= new Date();
   const canEdit = admin || (own && !started);
