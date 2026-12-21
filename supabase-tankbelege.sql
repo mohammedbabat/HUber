@@ -8,10 +8,10 @@ create table if not exists public.fuel_receipts (
   id         bigint generated always as identity primary key,
   driver_id  uuid   not null default auth.uid() references public.profiles(id) on delete cascade,
   car_id     bigint not null references public.cars(id) on delete cascade,
-  date       date   not null default current_date,
+  date       date   not null,                        -- Tankdatum (Fahrer gibt es ein)
   km         int    not null check (km > 0),        -- km-Stand ist Pflicht
-  liters     numeric(7,2),
-  amount     numeric(10,2),                          -- Betrag in €
+  liters     numeric(7,2)  not null,
+  amount     numeric(10,2) not null,  -- Betrag in €
   photo_path text   not null,                        -- Datei im Bucket "tankbelege"
   note       text,
   created_at timestamptz not null default now()
@@ -65,3 +65,12 @@ create policy tankbelege_upload on storage.objects for insert to authenticated
 drop policy if exists tankbelege_delete on storage.objects;
 create policy tankbelege_delete on storage.objects for delete to authenticated
   using (bucket_id = 'tankbelege' and ((storage.foldername(name))[1] = (select auth.uid())::text or public.is_admin()));
+
+-- Liter, Betrag und Tankdatum sind Pflicht (falls Tabelle schon existierte)
+alter table public.fuel_receipts alter column date drop default;
+alter table public.fuel_receipts alter column liters set not null;
+alter table public.fuel_receipts alter column amount set not null;
+alter table public.fuel_receipts drop constraint if exists fuel_liters_pos;
+alter table public.fuel_receipts add constraint fuel_liters_pos check (liters > 0);
+alter table public.fuel_receipts drop constraint if exists fuel_amount_pos;
+alter table public.fuel_receipts add constraint fuel_amount_pos check (amount > 0);

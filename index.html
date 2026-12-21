@@ -733,12 +733,12 @@ async function receiptDialog(){
       <input type="file" name="photo" accept="image/*,application/pdf"></label>
     <div class="grid2">
       <div><label>Auto *</label><select name="car_id" required><option value="">– wählen –</option>${S.cars.filter(c=>c.active || c.id===carId).map(c=>`<option value="${c.id}" ${c.id===carId?'selected':''}>${esc(c.plate)}</option>`).join('')}</select></div>
-      <div><label>Datum *</label><input type="date" name="date" value="${today()}" max="${today()}" required></div>
+      <div><label>Tankdatum *</label><input type="date" name="date" max="${today()}" required></div>
     </div>
     <label>km-Stand * <span id="kmHint"></span></label><input type="number" name="km" inputmode="numeric" min="1" required placeholder="z. B. 123456">
     <div class="grid2">
-      <div><label>Liter</label><input type="number" name="liters" inputmode="decimal" step="0.01" min="0"></div>
-      <div><label>Betrag (€)</label><input type="number" name="amount" inputmode="decimal" step="0.01" min="0"></div>
+      <div><label>Liter *</label><input type="number" name="liters" inputmode="decimal" step="0.01" min="0.01" required placeholder="z. B. 45,30"></div>
+      <div><label>Betrag (€) *</label><input type="number" name="amount" inputmode="decimal" step="0.01" min="0.01" required placeholder="z. B. 78,90"></div>
     </div>
     <label>Notiz</label><input name="note">
     <div class="err" id="rerr"></div>
@@ -763,6 +763,7 @@ async function receiptDialog(){
     if (!file) { $('#rerr').textContent = 'Bitte ein Foto vom Beleg machen oder auswählen.'; return }
     const kmv = +f.get('km'); const c = carById(+f.get('car_id'));
     if (!kmv) { $('#rerr').textContent = 'Bitte den km-Stand eintragen.'; return }
+    if (!f.get('date') || !(+f.get('liters') > 0) || !(+f.get('amount') > 0)) { $('#rerr').textContent = 'Bitte Tankdatum, Liter und Betrag eintragen.'; return }
     if (c?.km && kmv < c.km && !confirm(`Der km-Stand ${km(kmv)} ist kleiner als der letzte bekannte Stand (${km(c.km)}). Trotzdem speichern?`)) return;
     if (c?.km && kmv > c.km + 5000 && !confirm(`Der km-Stand ${km(kmv)} ist über 5.000 km mehr als zuletzt (${km(c.km)}). Stimmt das?`)) return;
     const btn = $('#rsave'); btn.disabled = true; btn.textContent = 'Lädt hoch …'; $('#rerr').textContent = '';
@@ -770,7 +771,7 @@ async function receiptDialog(){
     try{
       path = await API.uploadReceipt(file);
       await API.insert('fuel_receipts', { driver_id: S.me.id, car_id: c.id, date: f.get('date'), km: kmv,
-        liters: f.get('liters')==='' ? null : +f.get('liters'), amount: f.get('amount')==='' ? null : +f.get('amount'),
+        liters: +f.get('liters'), amount: +f.get('amount'),
         photo_path: path, note: (f.get('note')||'').trim() || null });
       dlg.close(); S.tab = 'fuel'; renderTabs(); await loadBase(); render();
     } catch(e){
