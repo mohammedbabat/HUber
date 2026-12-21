@@ -23,6 +23,7 @@
       --redbg:#3b1416; --orgbg:#3a2a0c; --grnbg:#0f2e1a; --red:#f87171; --org:#fbbf24; --grn:#4ade80; --acc:#60a5fa; }
   }
   *{box-sizing:border-box}
+  [hidden]{display:none !important}
   body{margin:0;font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
   header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;gap:10px}
   header h1{font-size:17px;margin:0;flex:1;white-space:nowrap}
@@ -527,6 +528,7 @@ async function viewCars(){
   $('#app').querySelectorAll('[data-car]').forEach(el => el.onclick = () => carDetail(carById(+el.dataset.car)));
 }
 
+const MODELS = ['VW Touran','Toyota Corolla','Toyota Prius+','Toyota Prius'];
 const MT = {tuev:'TÜV / HU', oel:'Ölwechsel', reifen:'Reifenwechsel', waesche:'Wäsche', inspektion:'Inspektion', reparatur:'Reparatur', sonstiges:'Sonstiges'};
 
 async function carDetail(c){
@@ -562,7 +564,9 @@ function carDialog(c){
     <h3>${c ? 'Auto bearbeiten' : 'Neues Auto'}</h3>
     <div class="grid2">
       ${inp('nr','Nr.','number')}${inp('plate','Kennzeichen *','text','required')}
-      ${inp('drivers','Stammfahrer (z. B. Bashar + Eid)')}${inp('model','Marke / Modell')}
+      ${inp('drivers','Stammfahrer (z. B. Bashar + Eid)')}
+      <div><label>Modell</label><select name="model_sel" id="modelSel"><option value="">– wählen –</option>${MODELS.map(m=>`<option ${v.model===m?'selected':''}>${m}</option>`).join('')}<option value="_other" ${v.model && !MODELS.includes(v.model)?'selected':''}>Anderes …</option></select>
+        <input name="model_other" id="modelOther" placeholder="Modell eintippen" value="${esc(v.model && !MODELS.includes(v.model) ? v.model : '')}" style="margin-top:6px" ${v.model && !MODELS.includes(v.model)?'':'hidden'}></div>
       ${inp('year','Baujahr','number')}${inp('km','km-Stand','number')}
       ${inp('tuev_due','TÜV fällig','date')}${inp('insurance_due','Versicherung fällig','date')}
       ${inp('oil_due_date','Ölwechsel fällig (Datum)','date')}${inp('oil_due_km','Ölwechsel fällig (km)','number')}
@@ -577,6 +581,7 @@ function carDialog(c){
     <div class="actions">${c ? '<button type="button" class="danger" id="del">Löschen</button>' : ''}<span class="grow"></span><button type="button" id="cancel">Abbrechen</button><button class="pri">Speichern</button></div>
   </form>`;
   dlg.showModal();
+  $('#modelSel').onchange = e => { const o = e.target.value === '_other'; $('#modelOther').hidden = !o; if (o) $('#modelOther').focus() };
   $('#cancel').onclick = () => dlg.close();
   if (c) $('#del').onclick = async () => {
     if (!confirm(`${c.plate} wirklich löschen? Alle Schichten und der Verlauf dieses Autos werden mitgelöscht.`)) return;
@@ -585,7 +590,8 @@ function carDialog(c){
   $('#cfm').onsubmit = async ev => {
     ev.preventDefault();
     const f = new FormData(ev.target); const row = {};
-    for (const k of ['plate','drivers','model','vin','tire_type','notes']) row[k] = (f.get(k)||'').trim() || null;
+    for (const k of ['plate','drivers','vin','tire_type','notes']) row[k] = (f.get(k)||'').trim() || null;
+    row.model = (f.get('model_sel') === '_other' ? (f.get('model_other')||'').trim() : f.get('model_sel')) || null;
     for (const k of ['nr','year','km','oil_due_km','wash_interval_days']) row[k] = f.get(k) === '' ? null : +f.get(k);
     for (const k of ['tuev_due','insurance_due','oil_due_date','tires_due','wash_last']) row[k] = f.get(k) || null;
     row.plate = row.plate.toUpperCase(); row.wash_interval_days ||= 7; row.active = !!f.get('active');
@@ -669,7 +675,7 @@ async function viewPlan(){
     </div>
     <div class="wk"><table>
       <thead><tr><th>Auto</th>${days.map(d=>`<th class="${iso(d)===today()?'today':''}">${fmtDay(d)}</th>`).join('')}</tr></thead>
-      <tbody>${cars.map(c => `<tr><th><span class="plate">${esc(c.plate)}</span>${worst(c)==='red'?' <span class="pill red">Wartung!</span>':''}<br><span class="muted">${esc(c.drivers||'')}</span></th>
+      <tbody>${cars.map(c => `<tr><th><span class="plate">${esc(c.plate)}</span>${worst(c)==='red'?' <span class="pill red">Wartung!</span>':''}${c.model?`<br><span class="muted">${esc(c.model)}</span>`:''}</th>
         ${days.map(d => { const k = iso(d);
           const cs = shifts.filter(x => x.car_id===c.id && iso(new Date(x.starts_at))===k).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
           return `<td data-cell="${c.id}|${k}" class="${k===today()?'today':''}" title="Klicken: Schicht eintragen">${cs.map(x => `<button class="chip ${x.driver_id===S.me.id?'mine':''}" data-s="${x.id}">${fmtT(x.starts_at)}–${fmtT(x.ends_at)} ${esc(nameOf(x.driver_id))}</button>`).join('')}</td>` }).join('')}</tr>`).join('')}
@@ -680,7 +686,7 @@ async function viewPlan(){
       ${cars.map(c => { const cs = dayShifts.filter(s=>s.car_id===c.id).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
         const lvl = worst(c);
         return `<div class="slot"><div class="head"><span class="plate">${esc(c.plate)}</span>
-            <span class="drv">${esc(c.drivers||'')}</span>
+            <span class="drv">${esc(c.model||'')}</span>
             ${lvl==='red'?'<span class="pill red" title="Wartung überfällig">⚠</span>':''}
             <button class="add" data-add="${c.id}">+ Schicht</button></div>
           ${cs.length?`<div class="shifts">${cs.map(s => `<button class="chip ${s.driver_id===S.me.id?'mine':''}" data-s="${s.id}">${fmtT(s.starts_at)}–${fmtT(s.ends_at)} · ${esc(nameOf(s.driver_id))}</button>`).join('')}</div>`:''}</div>` }).join('')}
@@ -917,7 +923,7 @@ async function shiftDialog(s, preset={}){
     }
     sel.innerHTML = `<option value="">– wählen –</option>` + S.cars.filter(c=>c.active || c.id===v.car_id).map(c => {
       const b = busy.has(c.id); const w = worst(c)==='red';
-      return `<option value="${c.id}" ${String(c.id)===cur&&!b?'selected':''} ${b?'disabled':''}>${esc(c.plate)}${b?' (belegt)':''}${w?' ⚠':''}</option>` }).join('');
+      return `<option value="${c.id}" ${String(c.id)===cur&&!b?'selected':''} ${b?'disabled':''}>${esc(c.plate)}${c.model?' · '+esc(c.model):''}${b?' (belegt)':''}${w?' ⚠':''}</option>` }).join('');
   };
   await fillCars();
   if (canEdit) form.querySelectorAll('[name=date],[name=start],[name=end]').forEach(i => i.onchange = fillCars);
