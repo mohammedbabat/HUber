@@ -80,13 +80,21 @@
   .days button.today{border-color:var(--acc)}
   .chip{display:inline-flex;align-items:center;gap:6px;border-radius:9px;padding:4px 9px;margin:3px 4px 3px 0;font-size:13px;background:var(--line);border:0;cursor:pointer}
   .chip.mine{background:var(--acc);color:#fff}
-  .slot{border-top:1px solid var(--line);padding:8px 0;display:flex;gap:10px;align-items:flex-start}
+  .slot{border-top:1px solid var(--line);padding:10px 0}
   .slot:first-child{border-top:0}
-  .slot .lbl{width:92px;flex:none}
+  .slot .head{display:flex;align-items:center;gap:8px}
+  .slot .head .drv{flex:1;min-width:0;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .slot .add{border:1px dashed var(--line);background:none;color:var(--acc);font-size:13px;font-weight:600;padding:5px 10px;border-radius:9px;min-height:32px;flex:none}
+  .slot .shifts{margin-top:6px}
+  .slot .free{font-size:12px;color:var(--grn)}
   dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw);max-height:92vh;overflow:auto;background:var(--card);color:var(--ink)}
   /* Handy: Fenster kommt von unten */
   @media (max-width:759px){
-    dialog{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:18px 18px 0 0;max-height:90vh;padding-bottom:env(safe-area-inset-bottom)}
+    dialog{width:100%;max-width:100%;margin:auto 0 0;border-radius:18px 18px 0 0;max-height:88vh;padding-bottom:env(safe-area-inset-bottom)}
+    dialog form{padding:16px 16px 20px}
+    dialog .actions{position:sticky;bottom:0;background:var(--card);padding-top:10px}
+    dialog .actions button{flex:1}
+    dialog .actions .grow{display:none}
     button,.btn{min-height:40px} button.small{min-height:34px}
     .chip{min-height:34px}
   }
@@ -94,8 +102,16 @@
   dialog form{padding:16px}
   dialog h3{margin:0 0 10px}
   label{display:block;font-size:13px;color:var(--muted);margin:8px 0 3px}
-  input,select,textarea{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+  input,select,textarea{display:block;width:100%;max-width:100%;min-width:0;font:inherit;font-size:16px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin:0}
+  input,select{height:46px;line-height:46px}
+  textarea{padding:10px 12px;line-height:1.4}
+  /* iOS Safari: Datum/Uhrzeit haben sonst eine feste Mindestbreite und laufen über den Rand */
+  input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;text-align:left}
+  input::-webkit-date-and-time-value{text-align:left;margin:0}
+  select{-webkit-appearance:none;appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+  input[type=checkbox]{height:auto;width:auto;display:inline-block}
+  .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 10px}
+  .grid2>div{min-width:0}
   .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
   .err{color:var(--red);font-size:13px;margin-top:8px;min-height:1em}
   .center{max-width:380px;margin:40px auto}
@@ -544,9 +560,11 @@ async function viewPlan(){
     <div class="card dayview">
       ${cars.map(c => { const cs = dayShifts.filter(s=>s.car_id===c.id).sort((a,b)=>a.starts_at.localeCompare(b.starts_at));
         const lvl = worst(c);
-        return `<div class="slot"><div class="lbl"><span class="plate">${esc(c.plate)}</span><br><span class="muted">${esc(c.drivers||'')}</span>${lvl==='red'?'<br><span class="pill red">Wartung!</span>':''}</div>
-          <div class="grow">${cs.map(s => `<button class="chip ${s.driver_id===S.me.id?'mine':''}" data-s="${s.id}">${esc(nameOf(s.driver_id))} ${fmtT(s.starts_at)}–${fmtT(s.ends_at)}</button>`).join('')}
-          <button class="chip" data-add="${c.id}" title="Schicht eintragen">＋</button></div></div>` }).join('')}
+        return `<div class="slot"><div class="head"><span class="plate">${esc(c.plate)}</span>
+            <span class="drv">${esc(c.drivers||'')}</span>
+            ${lvl==='red'?'<span class="pill red" title="Wartung überfällig">⚠</span>':''}
+            <button class="add" data-add="${c.id}">+ Schicht</button></div>
+          ${cs.length?`<div class="shifts">${cs.map(s => `<button class="chip ${s.driver_id===S.me.id?'mine':''}" data-s="${s.id}">${fmtT(s.starts_at)}–${fmtT(s.ends_at)} · ${esc(nameOf(s.driver_id))}</button>`).join('')}</div>`:''}</div>` }).join('')}
     </div>`;
   $('#pw').onclick = () => { S.weekStart = addDays(ws,-7); S.day = iso(S.weekStart); viewPlan() };
   $('#nw').onclick = () => { S.weekStart = addDays(ws,7); S.day = iso(S.weekStart); viewPlan() };
