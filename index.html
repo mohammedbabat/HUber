@@ -119,6 +119,21 @@
   table{width:100%;border-collapse:collapse;font-size:14px}
   td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
   input[type=search]{margin:6px 0}
+  /* Tankbelege */
+  .rc{display:flex;gap:12px;align-items:center;cursor:pointer;margin:8px 0}
+  .rc .th{width:64px;height:64px;flex:none;border-radius:10px;background:var(--line);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:26px}
+  .rc .th img{width:100%;height:100%;object-fit:cover}
+  .rc .info{flex:1;min-width:0}
+  .rc .info .l1{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .rc .amt{font-weight:700;white-space:nowrap}
+  .filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:8px 0}
+  .filters label{margin:0 0 3px}
+  .pick{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:2px dashed var(--line);border-radius:14px;min-height:130px;padding:10px;cursor:pointer;color:var(--acc);font-weight:600;text-align:center;overflow:hidden}
+  .pick img{max-width:100%;max-height:220px;border-radius:10px}
+  .pick input{display:none}
+  .big{display:block;max-width:100%;max-height:45vh;margin:0 auto 10px;border-radius:12px}
+  input[type=month]{-webkit-appearance:none;appearance:none;text-align:left}
+  @media (min-width:760px){ .filters{grid-template-columns:repeat(3,minmax(0,220px))} .rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:0 12px} .rlist .rc{margin:6px 0} }
 </style>
 </head>
 <body>
@@ -172,7 +187,7 @@ const Demo = {
     const shifts = [mk(1,1,'u-1',0,6,10), mk(2,1,'u-2',0,17,10), mk(3,2,'u-3',0,8,9), mk(4,3,'u-admin',1,6,10), mk(5,1,'u-1',1,6,10)];
     return {cars, profiles, shifts, maintenance:[], seq:100, me:'u-admin'};
   },
-  db(){ let d=this.load(); if(!d){ d=this.seed(); this.save(d) } return d },
+  db(){ let d=this.load(); if(!d){ d=this.seed(); this.save(d) } d.fuel_receipts ||= []; return d },
 };
 
 const API = {
@@ -204,7 +219,9 @@ const API = {
     if (error) throw error; return data;
   },
   async insert(table, row){
-    if (DEMO){ const d=Demo.db(); if(table==='shifts') checkOverlapDemo(d,row); row = {...row, id: ++d.seq}; d[table].push(row); Demo.save(d); return row }
+    if (DEMO){ const d=Demo.db(); if(table==='shifts') checkOverlapDemo(d,row); row = {...row, id: ++d.seq, created_at: new Date().toISOString()};
+      if (table==='fuel_receipts'){ row.driver_id ||= d.me; const c=d.cars.find(x=>x.id===row.car_id); if (c && (!c.km || c.km < row.km)) c.km = row.km }
+      d[table].push(row); Demo.save(d); return row }
     const { data, error } = await sb.from(table).insert(row).select().single(); if (error) throw error; return data;
   },
   async update(table, id, patch){
@@ -215,6 +232,31 @@ const API = {
     if (DEMO){ const d=Demo.db(); d[table]=d[table].filter(x=>x.id!==id); Demo.save(d); return }
     const { error } = await sb.from(table).delete().eq('id', id); if (error) throw error;
   },
+  /* Tankbelege */
+  async receipts({driver_id, car_id, from, to} = {}){
+    if (DEMO) return Demo.db().fuel_receipts.filter(r => (!driver_id || r.driver_id===driver_id) && (!car_id || r.car_id===car_id) && (!from || r.date>=from) && (!to || r.date<to))
+      .sort((a,b)=> b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
+    let q = sb.from('fuel_receipts').select('*').order('date',{ascending:false}).order('created_at',{ascending:false}).limit(500);
+    if (driver_id) q = q.eq('driver_id', driver_id);
+    if (car_id) q = q.eq('car_id', car_id);
+    if (from) q = q.gte('date', from);
+    if (to) q = q.lt('date', to);
+    const { data, error } = await q; if (error) throw error; return data;
+  },
+  async uploadReceipt(blob){
+    if (DEMO) return await new Promise((ok,no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob) });
+    const ext = blob.type==='application/pdf' ? 'pdf' : blob.type==='image/png' ? 'png' : 'jpg';
+    const path = `${S.me.id}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+    const { error } = await sb.storage.from('tankbelege').upload(path, blob, { contentType: blob.type || 'image/jpeg' });
+    if (error) throw error; return path;
+  },
+  async receiptUrls(paths){
+    if (!paths.length) return {};
+    if (DEMO) return Object.fromEntries(paths.map(p => [p,p]));
+    const { data, error } = await sb.storage.from('tankbelege').createSignedUrls(paths, 3600); if (error) throw error;
+    return Object.fromEntries(data.filter(d => d.signedUrl).map(d => [d.path, d.signedUrl]));
+  },
+  async removeReceiptFile(path){ if (DEMO) return; await sb.storage.from('tankbelege').remove([path]) },
 };
 function checkOverlapDemo(d, row){
   const clash = d.shifts.find(s => s.id!==row.id && s.starts_at < row.ends_at && s.ends_at > row.starts_at && (s.car_id===row.car_id || s.driver_id===row.driver_id));
@@ -226,6 +268,7 @@ function niceError(e){
   if (m.includes('driver_no_overlap')) return 'Dieser Fahrer hat in der Zeit schon eine Schicht.';
   if (m.includes('Invalid login')) return 'E-Mail oder Passwort falsch.';
   if (m.includes('row-level security')) return 'Keine Berechtigung für diese Aktion.';
+  if (m.includes('exceeded the maximum allowed size')) return 'Die Datei ist zu groß (max. 10 MB).';
   if (m.includes('duplicate key') && m.includes('plate')) return 'Dieses Kennzeichen gibt es schon.';
   return m;
 }
@@ -243,6 +286,21 @@ const fmtT = s => new Date(s).toLocaleTimeString('de-DE',{hour:'2-digit',minute:
 const fmtDay = d => d.toLocaleDateString('de-DE',{weekday:'short', day:'2-digit', month:'2-digit'});
 const daysUntil = s => Math.round((new Date(s+'T12:00') - new Date(today()+'T12:00'))/864e5);
 const km = n => n==null || n==='' ? '–' : Number(n).toLocaleString('de-DE')+' km';
+const eur = n => n==null || n==='' ? '' : Number(n).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
+const isPdf = p => /\.pdf$|^data:application\/pdf/.test(p||'');
+/* Handy-Fotos verkleinern (schneller Upload, weniger Speicher). PDFs bleiben wie sie sind. */
+async function shrinkImage(file, max=1600, q=0.8){
+  if (!file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) return file;
+  const url = URL.createObjectURL(file);
+  try{
+    const img = await new Promise((ok,no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url });
+    const k = Math.min(1, max/Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth*k); cv.height = Math.round(img.naturalHeight*k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', q));
+    return blob && blob.size < file.size ? blob : file;
+  } catch { return file } finally { URL.revokeObjectURL(url) }
+}
 const startOfWeek = d => { const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x };
 
 /* Fälligkeiten eines Autos: [{key,label,level,text}] level: red|org|grn|gry */
@@ -278,7 +336,7 @@ function dues(car){
 const worst = car => { const r={gry:0,grn:1,org:2,red:3}; return dues(car).reduce((a,b)=> r[b.level]>r[a]?b.level:a,'grn') };
 
 /* ============================ Zustand ============================ */
-const S = { me:null, cars:[], profiles:[], tab:null, day: today(), weekStart: startOfWeek(new Date()), carFilter:'' };
+const S = { me:null, cars:[], profiles:[], tab:null, day: today(), weekStart: startOfWeek(new Date()), carFilter:'', fuel:{ driver:'', car:'', month: today().slice(0,7) } };
 const isAdmin = () => S.me?.role === 'admin';
 const carById = id => S.cars.find(c => c.id === id);
 const nameOf = id => S.profiles.find(p => p.id === id)?.name || '?';
@@ -343,14 +401,14 @@ function renderLogin(){
 
 function renderTabs(){
   const tabs = isAdmin()
-    ? [['overview','Übersicht','🏠'],['cars','Autos','🚗'],['plan','Schichtplan','📅'],['drivers','Fahrer','👥']]
-    : [['mine','Meine Schichten','🕒'],['plan','Schichtplan','📅']];
+    ? [['overview','Übersicht','🏠'],['cars','Autos','🚗'],['plan','Schichtplan','📅'],['fuel','Tankbelege','⛽'],['drivers','Fahrer','👥']]
+    : [['mine','Meine Schichten','🕒'],['plan','Schichtplan','📅'],['fuel','Tankbelege','⛽']];
   $('#tabs').innerHTML = tabs.map(([k,l,i]) => `<button data-t="${k}" class="${S.tab===k?'on':''}"><span class="ic">${i}</span>${l}</button>`).join('');
   $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; renderTabs(); render(); scrollTo(0,0) });
 }
 
 async function render(){
-  const v = { overview: viewOverview, cars: viewCars, plan: viewPlan, drivers: viewDrivers, mine: viewMine }[S.tab];
+  const v = { overview: viewOverview, cars: viewCars, plan: viewPlan, drivers: viewDrivers, mine: viewMine, fuel: viewFuel }[S.tab];
   try { await v() } catch(e){ $('#app').innerHTML = `<div class="card">Fehler: ${esc(niceError(e))}</div>` }
 }
 
@@ -591,6 +649,135 @@ async function viewMine(){
     ${past.length ? `<h2>Letzte Schichten</h2>${past.map(row).join('')}` : ''}`;
   $('#book').onclick = () => shiftDialog(null, {date: today()});
   $('#app').querySelectorAll('[data-s]').forEach(el => el.onclick = () => shiftDialog(mine.find(x=>x.id===+el.dataset.s)));
+}
+
+/* ============================ Tankbelege (beide) ============================ */
+async function viewFuel(){
+  const admin = isAdmin(); const F = S.fuel;
+  let filter = {};
+  if (admin){
+    filter = { driver_id: F.driver || undefined, car_id: F.car ? +F.car : undefined };
+    if (F.month){ const [y,m] = F.month.split('-').map(Number); filter.from = `${F.month}-01`; filter.to = iso(new Date(y, m, 1)) }
+  } else filter = { driver_id: S.me.id };
+  const list = await API.receipts(filter);
+  const urls = await API.receiptUrls(list.filter(r => !isPdf(r.photo_path)).map(r => r.photo_path));
+  const sum = list.reduce((a,r) => a + (+r.amount||0), 0), lit = list.reduce((a,r) => a + (+r.liters||0), 0);
+  const drivers = S.profiles;
+  $('#app').innerHTML = `
+    <div class="row" style="margin-top:6px"><h2 class="grow" style="margin:6px 0">${admin ? 'Tankbelege aller Fahrer' : 'Meine Tankbelege'}</h2><button class="pri" id="addR">+ Tankbeleg</button></div>
+    ${admin ? `<div class="filters">
+      <div><label>Fahrer</label><select id="fD"><option value="">Alle Fahrer</option>${drivers.map(p=>`<option value="${p.id}" ${F.driver===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
+      <div><label>Auto</label><select id="fC"><option value="">Alle Autos</option>${S.cars.map(c=>`<option value="${c.id}" ${F.car==String(c.id)?'selected':''}>${esc(c.plate)}</option>`).join('')}</select></div>
+      <div><label>Monat</label><input type="month" id="fM" value="${esc(F.month)}"></div>
+    </div>` : ''}
+    <p class="muted">${list.length} ${list.length===1?'Beleg':'Belege'}${sum ? ' · ' + eur(sum) : ''}${lit ? ' · ' + lit.toLocaleString('de-DE',{maximumFractionDigits:2}) + ' l' : ''}</p>
+    <div class="rlist">${list.map(r => { const c = carById(r.car_id);
+      return `<div class="card rc" data-r="${r.id}">
+        <div class="th">${isPdf(r.photo_path) ? '📄' : urls[r.photo_path] ? `<img src="${esc(urls[r.photo_path])}" alt="" loading="lazy">` : '🧾'}</div>
+        <div class="info">
+          <div class="l1"><b>${fmtD(r.date)}</b><span class="plate">${esc(c?.plate||'?')}</span>${admin ? `<span class="muted">${esc(nameOf(r.driver_id))}</span>` : ''}</div>
+          <div>${km(r.km)}${r.liters ? ` · ${Number(r.liters).toLocaleString('de-DE')} l` : ''}</div>
+          ${r.note ? `<div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(r.note)}</div>` : ''}
+        </div>
+        <span class="amt">${eur(r.amount)}</span>
+      </div>` }).join('') || '<div class="card muted">Noch keine Tankbelege.</div>'}</div>`;
+  $('#addR').onclick = () => receiptDialog();
+  if (admin){
+    $('#fD').onchange = e => { F.driver = e.target.value; viewFuel() };
+    $('#fC').onchange = e => { F.car = e.target.value; viewFuel() };
+    $('#fM').onchange = e => { F.month = e.target.value; viewFuel() };
+  }
+  $('#app').querySelectorAll('[data-r]').forEach(el => el.onclick = () => receiptDetail(list.find(r => r.id === +el.dataset.r), urls));
+}
+
+async function receiptDetail(r, urls){
+  const c = carById(r.car_id); const dlg = $('#dlg');
+  const own = r.driver_id === S.me.id;
+  const canDel = isAdmin() || (own && (Date.now() - new Date(r.created_at)) < 24*36e5);
+  let url = urls[r.photo_path];
+  if (!url) url = (await API.receiptUrls([r.photo_path]))[r.photo_path];
+  dlg.innerHTML = `<form method="dialog">
+    <h3>Tankbeleg · <span class="plate">${esc(c?.plate||'?')}</span></h3>
+    ${url ? (isPdf(r.photo_path) ? `<p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">📄 PDF öffnen</a></p>` : `<a href="${esc(url)}" target="_blank" rel="noopener"><img class="big" src="${esc(url)}" alt="Beleg"></a>`) : '<p class="muted">Foto nicht gefunden.</p>'}
+    <table>
+      <tr><td class="muted">Fahrer</td><td>${esc(nameOf(r.driver_id))}</td></tr>
+      <tr><td class="muted">Datum</td><td>${fmtD(r.date)}</td></tr>
+      <tr><td class="muted">km-Stand</td><td><b>${km(r.km)}</b></td></tr>
+      ${r.liters ? `<tr><td class="muted">Liter</td><td>${Number(r.liters).toLocaleString('de-DE')} l</td></tr>` : ''}
+      ${r.amount!=null ? `<tr><td class="muted">Betrag</td><td>${eur(r.amount)}</td></tr>` : ''}
+      ${r.note ? `<tr><td class="muted">Notiz</td><td>${esc(r.note)}</td></tr>` : ''}
+    </table>
+    <div class="err" id="rderr"></div>
+    <div class="actions">${canDel ? '<button type="button" class="danger" id="rdel">Löschen</button>' : ''}<span class="grow"></span><button class="pri">Schließen</button></div>
+  </form>`;
+  dlg.showModal();
+  if (canDel) $('#rdel').onclick = async () => {
+    if (!confirm('Tankbeleg wirklich löschen?')) return;
+    try { await API.remove('fuel_receipts', r.id); await API.removeReceiptFile(r.photo_path); dlg.close(); render() }
+    catch(e){ $('#rderr').textContent = niceError(e) }
+  };
+}
+
+async function receiptDialog(){
+  // Auto vorschlagen: laufende oder letzte eigene Schicht
+  let carId = '';
+  try{
+    const mine = (await API.shiftsBetween(addDays(new Date(),-3).toISOString(), addDays(new Date(),1).toISOString()))
+      .filter(s => s.driver_id === S.me.id && new Date(s.starts_at) <= new Date()).sort((a,b)=>b.starts_at.localeCompare(a.starts_at));
+    if (mine[0]) carId = mine[0].car_id;
+  } catch {}
+  const dlg = $('#dlg'); let file = null;
+  dlg.innerHTML = `<form id="rf">
+    <h3>Tankbeleg hochladen</h3>
+    <label class="pick" id="pick"><span style="font-size:30px">📷</span><span>Foto vom Beleg machen<br>oder auswählen</span>
+      <input type="file" name="photo" accept="image/*,application/pdf"></label>
+    <div class="grid2">
+      <div><label>Auto *</label><select name="car_id" required><option value="">– wählen –</option>${S.cars.filter(c=>c.active || c.id===carId).map(c=>`<option value="${c.id}" ${c.id===carId?'selected':''}>${esc(c.plate)}</option>`).join('')}</select></div>
+      <div><label>Datum *</label><input type="date" name="date" value="${today()}" max="${today()}" required></div>
+    </div>
+    <label>km-Stand * <span id="kmHint"></span></label><input type="number" name="km" inputmode="numeric" min="1" required placeholder="z. B. 123456">
+    <div class="grid2">
+      <div><label>Liter</label><input type="number" name="liters" inputmode="decimal" step="0.01" min="0"></div>
+      <div><label>Betrag (€)</label><input type="number" name="amount" inputmode="decimal" step="0.01" min="0"></div>
+    </div>
+    <label>Notiz</label><input name="note">
+    <div class="err" id="rerr"></div>
+    <div class="actions"><button type="button" id="rc">Abbrechen</button><button class="pri" id="rsave">Speichern</button></div>
+  </form>`;
+  dlg.showModal();
+  const form = $('#rf');
+  const hint = () => { const c = carById(+form.car_id.value); $('#kmHint').textContent = c?.km ? `(zuletzt ${km(c.km)})` : '' };
+  form.car_id.onchange = hint; hint();
+  const inp = form.photo;
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    $('#pick').innerHTML = '<span class="muted">Foto wird vorbereitet …</span>';
+    file = await shrinkImage(f);
+    const pv = file.type==='application/pdf' ? `<span style="font-size:30px">📄</span><span>${esc(f.name)}</span>` : `<img src="${URL.createObjectURL(file)}" alt="">`;
+    $('#pick').innerHTML = `${pv}<span style="font-size:13px">Anderes Foto wählen</span>`;
+    $('#pick').append(inp);
+  };
+  $('#rc').onclick = () => dlg.close();
+  form.onsubmit = async ev => {
+    ev.preventDefault(); const f = new FormData(form);
+    if (!file) { $('#rerr').textContent = 'Bitte ein Foto vom Beleg machen oder auswählen.'; return }
+    const kmv = +f.get('km'); const c = carById(+f.get('car_id'));
+    if (!kmv) { $('#rerr').textContent = 'Bitte den km-Stand eintragen.'; return }
+    if (c?.km && kmv < c.km && !confirm(`Der km-Stand ${km(kmv)} ist kleiner als der letzte bekannte Stand (${km(c.km)}). Trotzdem speichern?`)) return;
+    if (c?.km && kmv > c.km + 5000 && !confirm(`Der km-Stand ${km(kmv)} ist über 5.000 km mehr als zuletzt (${km(c.km)}). Stimmt das?`)) return;
+    const btn = $('#rsave'); btn.disabled = true; btn.textContent = 'Lädt hoch …'; $('#rerr').textContent = '';
+    let path = null;
+    try{
+      path = await API.uploadReceipt(file);
+      await API.insert('fuel_receipts', { driver_id: S.me.id, car_id: c.id, date: f.get('date'), km: kmv,
+        liters: f.get('liters')==='' ? null : +f.get('liters'), amount: f.get('amount')==='' ? null : +f.get('amount'),
+        photo_path: path, note: (f.get('note')||'').trim() || null });
+      dlg.close(); S.tab = 'fuel'; renderTabs(); await loadBase(); render();
+    } catch(e){
+      if (path) API.removeReceiptFile(path).catch(()=>{});
+      $('#rerr').textContent = niceError(e); btn.disabled = false; btn.textContent = 'Speichern';
+    }
+  };
 }
 
 /* ============================ Schicht-Dialog ============================ */

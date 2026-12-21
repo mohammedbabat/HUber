@@ -6,12 +6,18 @@ Web-App für 17 Autos: Fahrzeugdaten, Fälligkeiten (TÜV, Ölwechsel, Reifen, W
 - **Admin**: Übersicht mit allem, was fällig ist; Autos anlegen/bearbeiten; Wartung eintragen (setzt automatisch die nächste Fälligkeit); kompletter Schichtplan; Fahrer verwalten.
 - **Fahrer**: eigene Schichten sehen; Schicht eintragen (nur freie Autos wählbar); eigene Schichten ändern/löschen, solange sie noch nicht begonnen haben.
 
+## Tankbelege
+- **Fahrer**: Menü „Tankbelege“ → „+ Tankbeleg“ → Foto vom Beleg machen oder auswählen, Auto wählen, **km-Stand (Pflicht)**, optional Liter und Betrag. Jeder Fahrer sieht nur seine eigenen Belege. Einen falschen Beleg kann er 24 Stunden lang selbst löschen.
+- **Admin**: sieht die Belege aller Fahrer, filterbar nach Fahrer, Auto und Monat, mit Summe (€ und Liter).
+- Der km-Stand vom Beleg wird automatisch beim Auto übernommen (wenn er höher ist).
+- Fotos liegen privat im Supabase-Speicher (Bucket `tankbelege`) und werden vor dem Hochladen verkleinert. Einrichten: `supabase-tankbelege.sql` im SQL Editor ausführen.
+
 Doppelbuchungen (ein Auto oder ein Fahrer zweimal zur gleichen Zeit) verhindert die Datenbank selbst. Schichten über Mitternacht gehen (z. B. 18:00–04:00).
 
 ## Einrichten (ca. 10 Minuten)
 1. Auf [supabase.com](https://supabase.com) ein neues Projekt anlegen.
 2. **SQL Editor → New query**: den Inhalt von `supabase-schema.sql` einfügen → **Run**.
-3. Danach genauso `supabase-autos.sql` ausführen: legt die 16 Autos mit ihren Stammfahrern an.
+3. Danach genauso `supabase-autos.sql` ausführen: legt die 16 Autos mit ihren Stammfahrern an. Dann `supabase-tankbelege.sql` für die Tankbelege.
 4. **Project Settings → API**: `Project URL` und den `anon public` Schlüssel kopieren und oben in `index.html` bei `FLOTTE_CONFIG` eintragen.
 5. Seite öffnen, mit deiner E-Mail registrieren.
 6. Im SQL Editor die letzte Zeile aus `supabase-schema.sql` mit deiner E-Mail ausführen → du bist Admin.
