@@ -24,3 +24,10 @@ Am einfachsten mit **GitHub Pages**: Repo → Settings → Pages → Branch `mai
 
 ## Demo-Modus
 Solange in `index.html` keine Supabase-Daten eingetragen sind, läuft die App im Demo-Modus mit den 16 Autos aus der Liste und Beispiel-Terminen. Die Daten bleiben nur im Browser. Oben kann man zwischen Admin und Fahrer wechseln.
+
+## Auf dem Handy als App
+Seite im Browser öffnen, dann:
+- **iPhone (Safari):** Teilen-Symbol → „Zum Home-Bildschirm“.
+- **Android (Chrome):** Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.
+
+Danach startet HUber wie eine normale App mit eigenem Symbol. Am Handy ist das Menü unten, am PC oben; am PC zeigt der Schichtplan die ganze Woche als Tabelle (Klick in ein Feld = Schicht eintragen).
