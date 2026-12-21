@@ -7,7 +7,7 @@ Web-App für 17 Autos: Fahrzeugdaten, Fälligkeiten (TÜV, Ölwechsel, Reifen, W
 - **Fahrer**: eigene Schichten sehen; Schicht eintragen (nur freie Autos wählbar); eigene Schichten ändern/löschen, solange sie noch nicht begonnen haben.
 
 ## Tankbelege
-- **Fahrer**: Menü „Tankbelege“ → „+ Tankbeleg“ → Foto vom Beleg machen oder auswählen, Auto wählen, dann **Tankdatum, km-Stand, Liter und Betrag** eintragen (alles Pflicht). Jeder Fahrer sieht nur seine eigenen Belege. Einen falschen Beleg kann er 24 Stunden lang selbst löschen.
+- **Fahrer**: Menü „Tankbelege“ → „+ Tankbeleg“ → Foto vom Beleg machen oder auswählen, Auto wählen, dann **Tankdatum, km-Stand, Liter und Betrag** eintragen (alles Pflicht). Betrag, Liter und Datum liest die App nach dem Foto automatisch vom Beleg (Texterkennung direkt im Handy, kostenlos) und füllt sie grün vor; der Fahrer prüft und korrigiert bei Bedarf. Jeder Fahrer sieht nur seine eigenen Belege. Einen falschen Beleg kann er 24 Stunden lang selbst löschen.
 - **Admin**: sieht die Belege aller Fahrer, filterbar nach Fahrer, Auto und Monat, mit Summe (€ und Liter).
 - Der km-Stand vom Beleg wird automatisch beim Auto übernommen (wenn er höher ist).
 - Fotos liegen privat im Supabase-Speicher (Bucket `tankbelege`) und werden vor dem Hochladen verkleinert. Einrichten: `supabase-tankbelege.sql` im SQL Editor ausführen.
